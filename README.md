@@ -1,22 +1,54 @@
-# 廖姐圣诞快乐 🌲
+# 圣诞树 · 网页版（廖姐圣诞快乐）
 
-一个**单文件**的 3D 粒子圣诞树网页：螺旋灯带、地面光环、空中星点、树顶爱心、前景雪花，自动旋转。
+把 [ZekangLi-Zico/Christmas-Tree](https://github.com/ZekangLi-Zico/Christmas-Tree)（Python + Pygame 的 3D 旋转圣诞树）
+改写成**单文件网页**：螺旋灯带与填充粒子、地面光环、空中星点、树顶 3D 爱心、前景大雪花、自动旋转，
+全部用原生 Canvas 2D 还原，零依赖、不联网也能跑。
 
-原版是 [ZekangLi-Zico/Christmas-Tree](https://github.com/ZekangLi-Zico/Christmas-Tree)（Python + Pygame），这里用原生 Canvas 2D 重写，**零依赖、断网可用**。
+页面上只显示：
+
+> 廖姐圣诞快乐
+> 天天开心
+
+原脚本里的 "Merry Christmas" 和 "647" 已全部去掉。
 
 ## 在线看
 
-👉 **https://xol-jj.github.io/christmas-tree/**
+👉 https://xol-jj.github.io/christmas-tree/
 
-手机上直接打开链接即可，不用安装任何东西。
+## 打开方式
 
-## 本地看
+双击 `index.html`（Chrome / Edge 最佳，手机也能直接打开）。
 
-下载 `index.html` 双击打开，或用任意静态服务器托管。
+## 部署到网上
+
+把 `index.html` 传上去即可得到可分享的网址：
+
+- **GitHub Pages**：新建仓库 → 上传 `index.html` → Settings → Pages → main 分支根目录。
+- **Netlify Drop**：文件夹拖到 <https://app.netlify.com/drop>。
+- **Vercel**：网页端导入仓库，或 `vercel --prod`。
+- **局域网**：`python -m http.server 8000`，同 Wi-Fi 下手机访问电脑 IP。
+
+## 观感参数（都在 index.html 里）
+
+| 想改什么 | 位置 |
+| --- | --- |
+| 祝福语 | `.greeting` 下的两个 `<p>` |
+| 字体 | `.greeting` 的 `font-family`（默认 华文行楷 STXingkai） |
+| 字号 / 位置 | `.l1` `.l2` `.greeting` |
+| 机位 | `CAM_DIST` `CAM_HEIGHT` `PITCH` |
+| 粒子数量 | `TREE_POINTS` `GROUND_POINTS` `STAR_POINTS` `HEART_POINTS` |
+| 辉光强弱 | `BLOOM_GAIN`（强度）`BLOOM_ALPHA`（叠加比例）`BLOOM_SCALE`（光晕半径） |
+| 整体色调 | `#scene` 的 `filter: blur() saturate() brightness()` |
+
+## 音乐
+
+右上角音符按钮点一下，播放《Jingle Bells》音乐盒版本（再点一下暂停）。
+
+音频是 **Web Audio 实时合成**的，不加载任何音频文件，所以整站仍然只有一个 HTML，不涉及版权素材。
 
 ## 实现要点
 
-- 点云分布沿用原版 `tree.py`，每个粒子带随机亮度：多数是暗尘，少数是亮闪
-- 深度分桶 + 画家算法逐像素绘制，保证前后遮挡正确
-- 辉光：画面降采样到 1/8 → 模糊 → 滤色叠加
-- 低端设备自动降分辨率保帧率；竖屏手机自动切换居中排版
+- 点云分布沿用 `tree.py`，并给每个粒子加了随机亮度：多数是暗尘，少数是亮闪，避免糊成一片白。
+- 用**深度分桶 + 画家算法**逐像素绘制，保证前后遮挡正确。
+- 辉光是把画面降采样到 1/8 后模糊放大、以滤色叠加，形成真实的光晕。
+- 低端设备会自动降低内部分辨率保帧率；竖屏手机自动改为居中排版并缩放整棵树。
