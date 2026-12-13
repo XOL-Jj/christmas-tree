@@ -67,7 +67,7 @@
     position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen;
     opacity: 0;
     background: radial-gradient(ellipse 46% 42% at 50% 56%,
-                rgba(255,208,236,.20) 0%, rgba(255,196,230,.09) 44%, rgba(255,190,225,0) 74%);
+                rgba(203,226,255,.18) 0%, rgba(186,212,255,.08) 44%, rgba(176,204,255,0) 74%);
   }
 
   body.entered .atmosphere { animation: fadeIn 2.4s .1s ease both; }
@@ -251,10 +251,9 @@
       var ring = rings[(Math.random() * rings.length) | 0];
       var r = gauss(ring, 0.3);
       var th = Math.random() * TAU;
-      var c = Math.random() < 0.1 ? rndi(232, 255) : rndi(150, 205);
-      var bb = c > 232 ? 220 : Math.max(110, c - 46);
+      var c = Math.random() < 0.1 ? rndi(228, 255) : rndi(150, 208);
       var bf3 = 0.4 + 0.6 * Math.pow(Math.random(), 2.2);
-      push(Math.cos(th) * r, -0.25, Math.sin(th) * r, c * bf3, (c - 12) * bf3, bb * bf3);
+      push(Math.cos(th) * r, -0.25, Math.sin(th) * r, c * 0.84 * bf3, c * 0.95 * bf3, 250 * bf3);
     }
   }
 
@@ -1147,9 +1146,9 @@
     /* 地平线过渡带：让光海的天际线不生硬 */
     ccx.globalCompositeOperation = 'lighter';
     var band = ccx.createLinearGradient(0, hz - h * 0.07, 0, hz + h * 0.11);
-    band.addColorStop(0, 'rgba(255,190,140,0)');
-    band.addColorStop(0.36, 'rgba(255,196,150,.15)');
-    band.addColorStop(1, 'rgba(255,186,132,0)');
+    band.addColorStop(0, 'rgba(178,206,255,0)');
+    band.addColorStop(0.36, 'rgba(186,212,255,.14)');
+    band.addColorStop(1, 'rgba(170,200,255,0)');
     ccx.fillStyle = band;
     ccx.fillRect(0, hz - h * 0.07, w, h * 0.18);
     ccx.globalCompositeOperation = 'source-over';
@@ -1161,9 +1160,9 @@
 
     /* 地平线雾光（越靠近地平线越亮，把远山和水面接起来） */
     var hg = ccx.createLinearGradient(0, hz - h * 0.13, 0, hz + 1);
-    hg.addColorStop(0, 'rgba(255,186,132,0)');
-    hg.addColorStop(0.55, 'rgba(255,190,142,.10)');
-    hg.addColorStop(1, 'rgba(255,196,150,.26)');
+    hg.addColorStop(0, 'rgba(176,204,255,0)');
+    hg.addColorStop(0.55, 'rgba(184,210,255,.10)');
+    hg.addColorStop(1, 'rgba(196,220,255,.24)');
     ccx.fillStyle = hg;
     ccx.fillRect(0, hz - h * 0.13, w, h * 0.13);
 
@@ -1270,8 +1269,8 @@
       var tw = 0.55 + 0.45 * Math.sin(t * 1.7 + ph);
       var k = b * tw * ringWave * (0.25 + 0.75 * fog);
 
-      var cr = 255 * k, cg = 218 * k, cb = 176 * k;
-      if (k > 0.75) { cg = cg + (255 - cg) * 0.35; cb = cb + (255 - cb) * 0.45; }
+      var cr = 196 * k, cg = 224 * k, cb = 255 * k;
+      if (k > 0.72) { cr = cr + (255 - cr) * 0.55; cg = cg + (255 - cg) * 0.45; }
 
       var x0 = (px - s * 0.5) | 0, y0 = py | 0;
       if (y0 < 0 || y0 + s > h - 1 || x0 < 0 || x0 + s > w - 1) continue;
@@ -1319,9 +1318,9 @@
       var pcx = cx0, pcy = h * 0.5 - (y2c / z2c) * F;
       var rad = h * 0.17;
       var cg2 = ccx.createRadialGradient(pcx, pcy, 0, pcx, pcy, rad);
-      cg2.addColorStop(0, 'rgba(255,214,164,.50)');
-      cg2.addColorStop(0.32, 'rgba(255,196,148,.18)');
-      cg2.addColorStop(1, 'rgba(255,190,140,0)');
+      cg2.addColorStop(0, 'rgba(206,230,255,.50)');
+      cg2.addColorStop(0.32, 'rgba(176,208,255,.18)');
+      cg2.addColorStop(1, 'rgba(160,196,255,0)');
       ccx.fillStyle = cg2;
       ccx.beginPath();
       ccx.ellipse(pcx, pcy, rad * 1.6, rad * 0.42, 0, 0, 6.283);
