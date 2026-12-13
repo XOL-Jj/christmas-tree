@@ -1940,7 +1940,7 @@
 
     var lm = res.landmarks[0];
 
-    /* ---------- 静态手势：握拳 / 张开手掌 / 比心 ---------- */
+    /* ---------- 静态手势：张开手掌 / 比心 ---------- */
     var ext = [
       lm[8].y < lm[6].y - 0.012,
       lm[12].y < lm[10].y - 0.012,
@@ -1999,7 +1999,7 @@
     for (var k2 = 0; k2 < palmHist.length; k2++) openFrames += palmHist[k2].open;
     var mostlyOpen = openFrames >= palmHist.length * 0.5;
 
-    if (mostlyOpen && Math.abs(dx) > 0.15) {
+    if (mostlyOpen && pose === 'palm' && Math.abs(dx) > 0.15) {
       swipeLock = ts + 1300;
       palmHist.length = 0;
       if (dx > 0) { nextScene(1); toast('手掌右挥 → 换页'); }
