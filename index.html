@@ -1264,6 +1264,40 @@
 
   var ridgeCache = [];
 
+
+  /* 极光纹理：紫→青→绿的竖向光帘 */
+  var coverAurora = null;
+
+  function makeCoverAurora(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var g = c.getContext('2d');
+    g.filter = 'blur(7px)';
+    for (var i = 0; i < 40; i++) {
+      if (Math.random() < 0.28) continue;
+      var x0 = (i / 40) * w + (Math.random() - 0.5) * 18;
+      var bwid = w * (0.010 + Math.random() * 0.030);
+      var topY = h * (0.01 + Math.random() * 0.16);
+      var botY = h * (0.58 + Math.random() * 0.38);
+      var grd = g.createLinearGradient(0, topY, 0, botY);
+      var a = 0.10 + Math.random() * 0.26;
+      grd.addColorStop(0.00, 'rgba(150,110,255,0)');
+      grd.addColorStop(0.30, 'rgba(146,120,255,' + a.toFixed(3) + ')');
+      grd.addColorStop(0.62, 'rgba(82,210,225,' + (a * 1.15).toFixed(3) + ')');
+      grd.addColorStop(0.85, 'rgba(96,255,190,' + (a * 0.9).toFixed(3) + ')');
+      grd.addColorStop(1.00, 'rgba(120,255,200,0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.moveTo(x0, topY);
+      g.bezierCurveTo(x0 - bwid * 1.6, (topY + botY) * 0.38, x0 + bwid * 1.9, (topY + botY) * 0.68, x0 + bwid * 0.4, botY);
+      g.lineTo(x0 + bwid * 1.7, botY);
+      g.bezierCurveTo(x0 + bwid * 2.7, (topY + botY) * 0.68, x0 + bwid * 0.7, (topY + botY) * 0.38, x0 + bwid * 2.1, topY);
+      g.closePath();
+      g.fill();
+    }
+    return c;
+  }
+
   function coverStars() {
     var w = starsCv.width, h = starsCv.height;
     scx.clearRect(0, 0, w, h);
@@ -1369,6 +1403,7 @@
     coverStars();
     buildRidges();
     initRipples();
+    coverAurora = makeCoverAurora(900, 520);
   }
 
   function initSea() {
@@ -1601,6 +1636,21 @@
 
     ccx.putImageData(covImg, 0, 0);
 
+    /* 极光：整张纹理缓慢漂移 + 呼吸 */
+    if (coverAurora) {
+      ccx.globalCompositeOperation = 'lighter';
+      var aH = h * 0.70, aW = w * 1.28;
+      var drift = Math.sin(t * 0.07) * w * 0.045;
+      var breath = 0.60 + 0.16 * Math.sin(t * 0.42);
+      var aY = hz - aH * 0.92 + sY * 4;
+      ccx.globalAlpha = breath;
+      ccx.drawImage(coverAurora, drift - (aW - w) * 0.5, aY, aW, aH);
+      ccx.globalAlpha = breath * 0.55;
+      ccx.drawImage(coverAurora, -drift * 1.6 - (aW - w) * 0.5, aY + h * 0.02, aW, aH * 0.92);
+      ccx.globalAlpha = 1;
+      ccx.globalCompositeOperation = 'source-over';
+    }
+
     /* 辉光 */
     var gw = covGW, gh = covGH, gd = covGlowData;
     var maxR = (h - 1) * w * 4, maxC = (w - 1) * 4;
@@ -1634,8 +1684,8 @@
       var pcx = cx0, pcy = h * 0.5 - (y2c / z2c) * F;
       var rad = h * 0.17;
       var cg2 = ccx.createRadialGradient(pcx, pcy, 0, pcx, pcy, rad);
-      cg2.addColorStop(0, 'rgba(206,230,255,.50)');
-      cg2.addColorStop(0.32, 'rgba(176,208,255,.18)');
+      cg2.addColorStop(0, 'rgba(206,230,255,.26)');
+      cg2.addColorStop(0.32, 'rgba(176,208,255,.10)');
       cg2.addColorStop(1, 'rgba(160,196,255,0)');
       ccx.fillStyle = cg2;
       ccx.beginPath();
