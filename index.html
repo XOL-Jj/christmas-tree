@@ -1064,36 +1064,88 @@
   var coverOn = true, coverLast = 0, coverRAF = 0;
   var pX = 0, pY = 0, sX = 0, sY = 0;
 
+  var ridgeCache = [];
+
   function coverStars() {
     var w = starsCv.width, h = starsCv.height;
     scx.clearRect(0, 0, w, h);
-    var n = Math.min(1400, Math.round(w * h / 5200));
-    for (var i = 0; i < n; i++) {
+
+    /* 夜空渐变 */
+    var g0 = scx.createLinearGradient(0, 0, 0, h * 0.72);
+    g0.addColorStop(0, '#04040b');
+    g0.addColorStop(0.52, '#070915');
+    g0.addColorStop(0.82, '#0d1029');
+    g0.addColorStop(1, '#151a3a');
+    scx.fillStyle = g0;
+    scx.fillRect(0, 0, w, h * 0.72);
+
+    /* 银河 / 星云 */
+    for (var i = 0; i < 6; i++) {
+      var nx = w * (0.1 + Math.random() * 0.8);
+      var ny = h * (0.02 + Math.random() * 0.34);
+      var rr = h * (0.10 + Math.random() * 0.20);
+      var gg = scx.createRadialGradient(nx, ny, 0, nx, ny, rr);
+      var hue = i % 2 ? '118,140,255' : '96,112,205';
+      gg.addColorStop(0, 'rgba(' + hue + ',0.06)');
+      gg.addColorStop(1, 'rgba(' + hue + ',0)');
+      scx.fillStyle = gg;
+      scx.beginPath(); scx.arc(nx, ny, rr, 0, 6.283); scx.fill();
+    }
+
+    /* 星点 */
+    var n = Math.min(1600, Math.round(w * h / 4600));
+    for (var s = 0; s < n; s++) {
       var x = Math.random() * w;
-      var y = Math.pow(Math.random(), 1.45) * h * 0.68;
+      var y = Math.pow(Math.random(), 1.4) * h * 0.70;
       var u = Math.random();
-      var r = u < 0.82 ? 0.5 + Math.random() * 0.8 : (u < 0.97 ? 1.1 + Math.random() * 0.9 : 2.0 + Math.random() * 1.2);
-      var a = 0.15 + Math.random() * 0.72;
+      var r = u < 0.80 ? 0.5 + Math.random() * 0.8 : (u < 0.96 ? 1.1 + Math.random() * 0.9 : 2.0 + Math.random() * 1.2);
+      var al = 0.14 + Math.random() * 0.72;
       var tint = Math.random();
-      var col = tint < 0.72 ? '255,255,255' : (tint < 0.88 ? '214,226,255' : '255,232,214');
-      scx.fillStyle = 'rgba(' + col + ',' + a.toFixed(2) + ')';
+      var col = tint < 0.70 ? '255,255,255' : (tint < 0.87 ? '210,224,255' : '255,236,222');
+      scx.fillStyle = 'rgba(' + col + ',' + al.toFixed(2) + ')';
       scx.beginPath(); scx.arc(x, y, r, 0, 6.283); scx.fill();
       if (r > 2.0) {
-        scx.strokeStyle = 'rgba(255,255,255,' + (a * 0.5).toFixed(2) + ')';
+        scx.strokeStyle = 'rgba(255,255,255,' + (al * 0.45).toFixed(2) + ')';
         scx.lineWidth = 0.8;
         scx.beginPath();
-        scx.moveTo(x - r * 3.4, y); scx.lineTo(x + r * 3.4, y);
-        scx.moveTo(x, y - r * 3.4); scx.lineTo(x, y + r * 3.4);
+        scx.moveTo(x - r * 3.6, y); scx.lineTo(x + r * 3.6, y);
+        scx.moveTo(x, y - r * 3.6); scx.lineTo(x, y + r * 3.6);
         scx.stroke();
       }
     }
-    var sx = w * 0.5, sy = h * 0.14;
-    var gr = scx.createRadialGradient(sx, sy, 0, sx, sy, h * 0.10);
-    gr.addColorStop(0, 'rgba(255,255,255,.9)');
-    gr.addColorStop(0.20, 'rgba(226,238,255,.34)');
+
+    /* 天顶主星 */
+    var sx = w * 0.5, sy = h * 0.13;
+    var gr = scx.createRadialGradient(sx, sy, 0, sx, sy, h * 0.11);
+    gr.addColorStop(0, 'rgba(255,255,255,.92)');
+    gr.addColorStop(0.18, 'rgba(226,238,255,.32)');
     gr.addColorStop(1, 'rgba(190,215,255,0)');
     scx.fillStyle = gr;
-    scx.beginPath(); scx.arc(sx, sy, h * 0.10, 0, 6.283); scx.fill();
+    scx.beginPath(); scx.arc(sx, sy, h * 0.11, 0, 6.283); scx.fill();
+  }
+
+  /* 山脊：确定性生成，缓存起来给山体和倒影共用 */
+  function buildRidges() {
+    ridgeCache = [];
+    var w = covW, hz = covHorizon;
+    var defs = [
+      { amp: 0.055, step: 150, seed: 7,  dx: 0.30 },
+      { amp: 0.082, step: 108, seed: 23, dx: 0.60 },
+      { amp: 0.108, step: 82,  seed: 41, dx: 0.95 },
+      { amp: 0.140, step: 60,  seed: 59, dx: 1.35 }
+    ];
+    for (var L = 0; L < defs.length; L++) {
+      var o = defs[L], r = o.seed, pts = [], x = -40 - sX * o.dx;
+      while (x < covW + 80) {
+        r = (r * 9301 + 49297) % 233280;
+        var rn = r / 233280;
+        x += o.step * (0.5 + rn * 0.8);
+        r = (r * 9301 + 49297) % 233280;
+        var rn2 = r / 233280;
+        pts.push({ x: x, y: hz - covH * o.amp * (0.34 + rn2 * 0.9) });
+      }
+      ridgeCache.push({ pts: pts, amp: o.amp, step: o.step });
+    }
   }
 
   function coverResize() {
@@ -1117,6 +1169,8 @@
     starsCv.width = Math.round(cssW * dpr);
     starsCv.height = Math.round(cssH * dpr);
     coverStars();
+    buildRidges();
+    initRipples();
   }
 
   function initSea() {
@@ -1143,7 +1197,10 @@
   function coverMountains() {
     var w = covW, h = covH, hz = covHorizon;
 
-    /* 地平线过渡带：让光海的天际线不生硬 */
+    /* 水面倒影（先画，山体再压在上面） */
+    coverReflection();
+
+    /* 地平线过渡带 */
     ccx.globalCompositeOperation = 'lighter';
     var band = ccx.createLinearGradient(0, hz - h * 0.07, 0, hz + h * 0.11);
     band.addColorStop(0, 'rgba(178,206,255,0)');
@@ -1158,7 +1215,7 @@
     ccx.rect(0, 0, w, hz + 1);
     ccx.clip();
 
-    /* 地平线雾光（越靠近地平线越亮，把远山和水面接起来） */
+    /* 天空贴地的雾光 */
     var hg = ccx.createLinearGradient(0, hz - h * 0.13, 0, hz + 1);
     hg.addColorStop(0, 'rgba(176,204,255,0)');
     hg.addColorStop(0.55, 'rgba(184,210,255,.10)');
@@ -1166,25 +1223,28 @@
     ccx.fillStyle = hg;
     ccx.fillRect(0, hz - h * 0.13, w, h * 0.13);
 
-    var layers = [
-      { amp: 0.040, fill: 'rgba(46,44,82,.55)', rim: 'rgba(150,146,205,.25)', step: 165, seed: 7, dx: 0.35 },
-      { amp: 0.055, fill: 'rgba(26,25,54,.82)', rim: 'rgba(180,166,222,.25)', step: 120, seed: 23, dx: 0.7 },
-      { amp: 0.074, fill: 'rgba(9,9,20,.96)', rim: 'rgba(226,202,242,.32)', step: 92, seed: 41, dx: 1.1 }
+    var fills = [
+      'rgba(52,52,92,.50)',
+      'rgba(34,34,70,.72)',
+      'rgba(19,19,44,.88)',
+      'rgba(7,7,18,.97)'
+    ];
+    var rims = [
+      'rgba(150,158,215,.18)',
+      'rgba(168,172,228,.22)',
+      'rgba(198,196,245,.26)',
+      'rgba(226,214,250,.34)'
     ];
 
-    for (var L = 0; L < layers.length; L++) {
-      var o = layers[L];
-      var r = o.seed, pts = [], x = -40 - sX * o.dx;
-      while (x < w + 80) {
-        r = (r * 9301 + 49297) % 233280;
-        var rn = r / 233280;
-        x += o.step * (0.5 + rn * 0.8);
-        r = (r * 9301 + 49297) % 233280;
-        var rn2 = r / 233280;
-        pts.push({ x: x, y: hz - h * o.amp * (0.34 + rn2 * 0.9) });
-      }
+    for (var L = 0; L < ridgeCache.length; L++) {
+      var o = ridgeCache[L], pts = o.pts;
+      if (pts.length < 3) continue;
 
-      /* 圆润的山脊线 */
+      /* 山体：自上而下由浅到深的渐变，更像有体积 */
+      var fg = ccx.createLinearGradient(0, hz - h * o.amp * 1.3, 0, hz);
+      fg.addColorStop(0, fills[L]);
+      fg.addColorStop(1, L === 3 ? 'rgba(4,4,12,1)' : 'rgba(10,10,26,.95)');
+
       ccx.beginPath();
       ccx.moveTo(-80, hz);
       ccx.lineTo(pts[0].x, pts[0].y);
@@ -1193,31 +1253,89 @@
         var my = (pts[q - 1].y + pts[q].y) / 2;
         ccx.quadraticCurveTo(pts[q - 1].x, pts[q - 1].y, mx, my);
       }
-      ccx.lineTo(w + 80, hz);
+      ccx.lineTo(covW + 80, hz);
       ccx.closePath();
-      ccx.fillStyle = o.fill;
+      ccx.fillStyle = fg;
       ccx.fill();
-      ccx.strokeStyle = o.rim;
-      ccx.lineWidth = Math.max(1, h / 950);
+      ccx.strokeStyle = rims[L];
+      ccx.lineWidth = Math.max(1, h / 1000);
       ccx.stroke();
 
-      /* 山尖积雪 */
-      for (var q2 = 1; q2 < pts.length - 1; q2++) {
-        if (pts[q2].y < pts[q2 - 1].y - 1 && pts[q2].y < pts[q2 + 1].y - 1) {
-          var px2 = pts[q2].x, py2 = pts[q2].y;
-          var wdt = o.step * 0.18;
-          var dpt = h * o.amp * 0.32;
-          ccx.beginPath();
-          ccx.moveTo(px2, py2);
-          ccx.lineTo(px2 - wdt, py2 + dpt);
-          ccx.lineTo(px2 + wdt, py2 + dpt);
-          ccx.closePath();
-          ccx.fillStyle = 'rgba(228,226,255,.09)';
-          ccx.fill();
-        }
-      }
     }
     ccx.restore();
+  }
+
+  /* 山体在水里的倒影：镜像 + 压扁 + 渐隐 */
+  function coverReflection() {
+    var w = covW, h = covH, hz = covHorizon;
+    var k = 0.30;                 /* 倒影压缩系数 */
+    var maxY = h - 2;
+    ccx.save();
+    ccx.beginPath();
+    ccx.rect(0, hz, w, h - hz);
+    ccx.clip();
+    ccx.globalCompositeOperation = 'lighter';
+
+    for (var L = 2; L < ridgeCache.length; L++) {
+      var pts = ridgeCache[L].pts;
+      if (pts.length < 3) continue;
+      var alpha = L === 2 ? 0.07 : 0.10;
+      var fade = ccx.createLinearGradient(0, hz, 0, hz + h * 0.42);
+      fade.addColorStop(0, 'rgba(140,170,235,' + alpha + ')');
+      fade.addColorStop(0.25, 'rgba(110,135,200,' + (alpha * 0.45).toFixed(3) + ')');
+      fade.addColorStop(1, 'rgba(80,100,160,0)');
+
+      ccx.beginPath();
+      ccx.moveTo(-80, hz);
+      for (var q = 0; q < pts.length; q++) {
+        var ry = hz + (hz - pts[q].y) * k;
+        if (ry > maxY) ry = maxY;
+        ccx.lineTo(pts[q].x, ry);
+      }
+      ccx.lineTo(w + 80, hz);
+      ccx.closePath();
+      ccx.fillStyle = fade;
+      ccx.fill();
+    }
+    ccx.restore();
+    ccx.globalCompositeOperation = 'source-over';
+  }
+
+  /* 水面波纹反光 */
+  var ripples = [];
+  function initRipples() {
+    ripples.length = 0;
+    for (var i = 0; i < 46; i++) {
+      ripples.push({
+        x: Math.random() * covW,
+        d: Math.pow(Math.random(), 1.6),
+        len: 18 + Math.random() * 70,
+        v: 4 + Math.random() * 12,
+        a: 0.05 + Math.random() * 0.16,
+        ph: Math.random() * 6.283
+      });
+    }
+  }
+
+  function coverRipples(dt) {
+    var w = covW, h = covH, hz = covHorizon;
+    ccx.globalCompositeOperation = 'lighter';
+    ccx.lineCap = 'round';
+    for (var i = 0; i < ripples.length; i++) {
+      var rp = ripples[i];
+      rp.x += rp.v * dt;
+      if (rp.x > w + 80) rp.x = -80;
+      var ry = hz + Math.pow(rp.d, 2.2) * (h - hz) * 0.95 + 2;
+      var a = rp.a * (0.45 + 0.55 * Math.sin(covT * 1.4 + rp.ph));
+      if (a <= 0.004) continue;
+      ccx.strokeStyle = 'rgba(206,228,255,' + a.toFixed(3) + ')';
+      ccx.lineWidth = 1 + rp.d * 1.8;
+      ccx.beginPath();
+      ccx.moveTo(rp.x, ry);
+      ccx.lineTo(rp.x + rp.len * (0.6 + rp.d * 1.6), ry);
+      ccx.stroke();
+    }
+    ccx.globalCompositeOperation = 'source-over';
   }
 
   function coverFrame(ts) {
