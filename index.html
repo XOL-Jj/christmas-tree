@@ -10,6 +10,46 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { -webkit-tap-highlight-color: transparent; }
 
+  /* ---------- 启动画面 ---------- */
+  #cover-wrap {
+    position: fixed; inset: 0; z-index: 20; overflow: hidden;
+    background: radial-gradient(ellipse 130% 62% at 50% 62%, #0c1524 0%, #070b14 46%, #03050a 100%);
+    transition: opacity 1.1s ease, transform 1.3s ease;
+  }
+  #cover-wrap.gone { opacity: 0; transform: scale(1.06); pointer-events: none; }
+  #cover-stars, #cover { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cover-ui {
+    position: absolute; inset: 0; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 30px; padding-bottom: 18vh; pointer-events: none;
+  }
+  .cover-title {
+    font-family: "Monotype Corsiva", "Edwardian Script ITC", "Palace Script MT", "Segoe Script", Georgia, serif;
+    font-size: clamp(40px, 6.4vw, 104px); color: #fff; line-height: 1.1;
+    text-shadow: 0 0 16px rgba(255,255,255,.5), 0 0 60px rgba(150,195,255,.4);
+    animation: coverIn 1.6s .35s cubic-bezier(.16,.84,.24,1) both;
+  }
+  .cover-btn {
+    pointer-events: auto; cursor: pointer;
+    padding: 13px 34px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.42);
+    background: rgba(8,12,20,.28);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    color: #fff; font-size: 15px; letter-spacing: .24em; text-indent: .24em;
+    font-family: "STKaiti", "KaiTi", "PingFang SC", "Microsoft YaHei", sans-serif;
+    transition: background .3s ease, box-shadow .3s ease, transform .3s ease;
+    animation: coverIn 1.6s 1.0s cubic-bezier(.16,.84,.24,1) both,
+               btnPulse 2.8s 2.6s ease-in-out infinite;
+  }
+  .cover-btn:hover { background: rgba(255,255,255,.13); box-shadow: 0 0 34px rgba(255,190,225,.4); transform: translateY(-1px); }
+  .cover-btn:active { transform: scale(.98); }
+
+  @keyframes coverIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+  @keyframes btnPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,190,225,.34); }
+    50%      { box-shadow: 0 0 0 15px rgba(255,190,225,0); }
+  }
+
   #scene {
     position: fixed; inset: 0;
     width: 100%; height: 100%;
@@ -23,10 +63,12 @@
 
   .atmosphere {
     position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen;
-    opacity: 0; animation: fadeIn 2.4s 1.1s ease both;
+    opacity: 0;
     background: radial-gradient(ellipse 46% 42% at 50% 56%,
                 rgba(255,208,236,.20) 0%, rgba(255,196,230,.09) 44%, rgba(255,190,225,0) 74%);
   }
+
+  body.entered .atmosphere { animation: fadeIn 2.4s .1s ease both; }
 
   .vignette {
     position: fixed; inset: 0; pointer-events: none;
@@ -42,8 +84,9 @@
       0 0 6px rgba(255,255,255,.5),
       0 0 18px rgba(210,225,255,.35),
       0 0 54px rgba(150,190,255,.28);
-    animation: greet 1.7s 2.3s cubic-bezier(.16,.84,.24,1) both;
+    opacity: 0;
   }
+  body.entered .greeting { animation: greet 1.7s 2.9s cubic-bezier(.16,.84,.24,1) both; }
   .greeting p { margin: 0; font-weight: 400; line-height: 1.16; letter-spacing: .015em; }
   .l1 { font-size: clamp(38px, 5.6vw, 98px); }
 
@@ -62,8 +105,9 @@
 
   .music-wrap {
     position: fixed; right: 18px; top: 18px; z-index: 5;
-    opacity: 0; animation: uiIn .9s 2.8s ease both;
+    opacity: 0;
   }
+  body.entered .music-wrap { animation: uiIn .9s 2.7s ease both; }
   @keyframes uiIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
   .music-btn {
@@ -99,6 +143,14 @@
 </style>
 </head>
 <body>
+<div id="cover-wrap">
+  <canvas id="cover-stars"></canvas>
+  <canvas id="cover"></canvas>
+  <div class="cover-ui">
+    <div class="cover-title">Merry Christmas</div>
+    <button class="cover-btn" id="enterBtn" type="button">点击观看</button>
+  </div>
+</div>
 <canvas id="scene"></canvas>
 <div class="atmosphere"></div>
 <div class="vignette"></div>
@@ -487,6 +539,7 @@
 
   /* ---------- 绘制一帧 ---------- */
   var angle = 0;
+  var started = false;   /* 点击「点击观看」后才开始渲染圣诞树 */
 
   /* 开场动画状态 */
   var INTRO_SEC = 2.9, INTRO_END = 3.8;
@@ -786,6 +839,7 @@
     if (!last) last = ts;
     var dt = (ts - last) / 1000;
     last = ts;
+    if (!started) return;
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
     angle += 0.27 * dt + dragVel * 60 * dt;
@@ -988,6 +1042,245 @@
       actx.resume();
     }
   });
+
+  /* ================= 启动画面：星空 / 雪山 / 光海 ================= */
+  var coverWrap = document.getElementById('cover-wrap');
+  var coverCv = document.getElementById('cover');
+  var starsCv = document.getElementById('cover-stars');
+  var enterBtn = document.getElementById('enterBtn');
+  var ccx = coverCv.getContext('2d');
+  var scx = starsCv.getContext('2d');
+
+  var covW = 2, covH = 2, covF = 300, covHorizon = 300, covCamH = 2.2, covPitch = 0.16, covDiscC = 6.0, covT = 0;
+  var covImg = null, covData = null;
+  var covGlowCv = null, covGlowCtx = null, covGlowImg = null, covGlowData = null, covGW = 2, covGH = 2;
+  var sea = [];
+  var coverOn = true, coverLast = 0, coverRAF = 0;
+
+  function coverStars() {
+    var w = starsCv.width, h = starsCv.height;
+    scx.clearRect(0, 0, w, h);
+    var n = Math.min(1000, Math.round(w * h / 7000));
+    for (var i = 0; i < n; i++) {
+      var x = Math.random() * w;
+      var y = Math.pow(Math.random(), 1.5) * h * 0.66;
+      var r = Math.random() < 0.88 ? 0.6 + Math.random() * 0.9 : 1.5 + Math.random() * 1.3;
+      var a = 0.2 + Math.random() * 0.7;
+      scx.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
+      scx.beginPath(); scx.arc(x, y, r, 0, 6.283); scx.fill();
+    }
+    var sx = w * 0.5, sy = h * 0.15;
+    var gr = scx.createRadialGradient(sx, sy, 0, sx, sy, h * 0.10);
+    gr.addColorStop(0, 'rgba(255,255,255,.95)');
+    gr.addColorStop(0.22, 'rgba(232,242,255,.36)');
+    gr.addColorStop(1, 'rgba(200,220,255,0)');
+    scx.fillStyle = gr;
+    scx.beginPath(); scx.arc(sx, sy, h * 0.10, 0, 6.283); scx.fill();
+    scx.strokeStyle = 'rgba(255,255,255,.5)';
+    scx.lineWidth = Math.max(1, h / 900);
+    scx.beginPath();
+    scx.moveTo(sx - h * 0.04, sy); scx.lineTo(sx + h * 0.04, sy);
+    scx.moveTo(sx, sy - h * 0.04); scx.lineTo(sx, sy + h * 0.04);
+    scx.stroke();
+  }
+
+  function coverResize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var cssW = window.innerWidth, cssH = window.innerHeight;
+    var w = Math.max(320, Math.round(cssW * dpr * 0.9));
+    var h = Math.max(320, Math.round(cssH * dpr * 0.9));
+    covW = w; covH = h;
+    coverCv.width = w; coverCv.height = h;
+    covImg = ccx.createImageData(w, h);
+    covData = covImg.data;
+    covF = h * 0.5;
+    covHorizon = h * 0.5 + Math.tan(covPitch) * covF;
+
+    covGW = Math.ceil(w / 6); covGH = Math.ceil(h / 6);
+    if (!covGlowCv) { covGlowCv = document.createElement('canvas'); covGlowCtx = covGlowCv.getContext('2d'); }
+    covGlowCv.width = covGW; covGlowCv.height = covGH;
+    covGlowImg = covGlowCtx.createImageData(covGW, covGH);
+    covGlowData = covGlowImg.data;
+
+    starsCv.width = Math.round(cssW * dpr);
+    starsCv.height = Math.round(cssH * dpr);
+    coverStars();
+  }
+
+  function initSea() {
+    sea.length = 0;
+    var rings = [];
+    for (var rr = 0.08; rr < 64; rr *= 1.075) rings.push(rr);
+    var n = 34000;
+    for (var i = 0; i < n; i++) {
+      var ri = Math.min(rings.length - 1, (Math.random() * rings.length) | 0);
+      var r = rings[ri] * (1 + (Math.random() - 0.5) * 0.035);
+      sea.push(
+        r,                          /* 环半径 */
+        Math.random() * 6.283,      /* 角度 */
+        Math.random() * 6.283,      /* 闪烁相位 */
+        0.35 + Math.random() * 0.65 /* 亮度 */
+      );
+    }
+  }
+
+  function coverMountains() {
+    var w = covW, h = covH, hz = covHorizon;
+    var hg = ccx.createLinearGradient(0, hz - h * 0.07, 0, hz + h * 0.06);
+    hg.addColorStop(0, 'rgba(255,208,170,0)');
+    hg.addColorStop(0.5, 'rgba(255,206,172,.16)');
+    hg.addColorStop(1, 'rgba(255,200,170,0)');
+    ccx.fillStyle = hg;
+    ccx.fillRect(0, hz - h * 0.07, w, h * 0.13);
+
+    var layers = [
+      { amp: 0.050, col: 'rgba(10,16,28,.96)', seed: 3, step: 90 },
+      { amp: 0.072, col: 'rgba(6,10,18,1)', seed: 11, step: 64 }
+    ];
+    for (var L = 0; L < layers.length; L++) {
+      var o = layers[L];
+      var r = o.seed;
+      ccx.beginPath();
+      ccx.moveTo(-4, hz + 6);
+      var x = -4;
+      while (x <= w + 40) {
+        r = (r * 9301 + 49297) % 233280;
+        var rn = r / 233280;
+        var peak = hz - h * o.amp * (0.4 + rn * 1.05) + (L ? -2 : 0);
+        x += o.step * (0.55 + rn * 0.9);
+        ccx.lineTo(x, peak);
+      }
+      ccx.lineTo(w + 40, hz + 6);
+      ccx.closePath();
+      ccx.fillStyle = o.col;
+      ccx.fill();
+    }
+  }
+
+  function coverFrame(ts) {
+    if (!coverOn) return;
+    coverRAF = requestAnimationFrame(coverFrame);
+    if (!coverLast) coverLast = ts;
+    var dt = (ts - coverLast) / 1000;
+    if (dt > 0.05) dt = 0.05;
+    coverLast = ts;
+    covT += dt;
+
+    var t = covT, w = covW, h = covH, d = covData, F = covF, cx0 = w * 0.5, hz = covHorizon;
+
+    d.fill(0);
+    var swirl = t * 0.05;
+    var cpit = Math.cos(covPitch), spit = Math.sin(covPitch);
+    for (var i = 0; i < sea.length; i += 4) {
+      var r = sea[i], ang = sea[i + 1] + swirl, ph = sea[i + 2], b = sea[i + 3];
+      var x = Math.cos(ang) * r;
+      var zw = covDiscC + Math.sin(ang) * r;
+      if (zw < 0.6) continue;
+
+      var y2 = -covCamH * cpit - zw * spit;
+      var z2 = -covCamH * spit + zw * cpit;
+      if (z2 < 0.4) continue;
+
+      var px = cx0 + (x / z2) * F;
+      var py = h * 0.5 - (y2 / z2) * F;
+      if (py > h + 3 || py < -4 || px < -6 || px > w + 6) continue;
+
+      var s = Math.round(2.7 / (1 + z2 * 0.085));
+      if (s < 1) s = 1; else if (s > 2) s = 2;
+
+      var tw = 0.55 + 0.45 * Math.sin(t * 1.8 + ph);
+      var ringPulse = 0.55 + 0.45 * Math.sin(r * 0.45 - t * 1.1);
+      var k = b * tw * (0.32 + 0.68 * ringPulse);
+      var cr = 255 * k, cg = 228 * k, cb = 206 * k;
+
+      var x0 = (px - s * 0.5) | 0, y0 = py | 0;
+      if (y0 < 0 || y0 + s > h - 1) continue;
+      for (var yy = 0; yy < s; yy++) {
+        var idx = ((y0 + yy) * w + x0) * 4;
+        for (var xx = 0; xx < s; xx++) {
+          d[idx] = cr; d[idx + 1] = cg; d[idx + 2] = cb; d[idx + 3] = 255;
+          idx += 4;
+        }
+      }
+    }
+
+    ccx.putImageData(covImg, 0, 0);
+
+    /* 简版辉光 */
+    var gw = covGW, gh = covGH, gd = covGlowData;
+    var gw4 = gw * 4, gh4 = gh * 4, maxR = (h - 1) * w * 4, maxC = (w - 1) * 4;
+    var j2 = 0;
+    for (var gy = 0; gy < gh; gy++) {
+      var ra = gy * 6 * w * 4;
+      var rb = ra + 2 * w * 4;
+      if (ra > maxR) ra = maxR;
+      if (rb > maxR) rb = maxR;
+      for (var gx = 0; gx < gw; gx++) {
+        var ca = gx * 6 * 4, cbb = ca + 8;
+        if (ca > maxC) ca = maxC;
+        if (cbb > maxC) cbb = maxC;
+        var p0 = ra + ca, p1 = rb + cbb;
+        gd[j2] = (d[p0] + d[p1]) * 0.6;
+        gd[j2 + 1] = (d[p0 + 1] + d[p1 + 1]) * 0.6;
+        gd[j2 + 2] = (d[p0 + 2] + d[p1 + 2]) * 0.6;
+        gd[j2 + 3] = 255;
+        j2 += 4;
+      }
+    }
+    covGlowCtx.putImageData(covGlowImg, 0, 0);
+    ccx.globalCompositeOperation = 'lighter';
+    ccx.globalAlpha = 0.85;
+    ccx.drawImage(covGlowCv, 0, 0, w, h);
+    ccx.globalAlpha = 1;
+
+    /* 圆心的一团暖光 */
+    if (covDiscC > 0.5) {
+      var y2c = -covCamH * cpit - covDiscC * spit;
+      var z2c = -covCamH * spit + covDiscC * cpit;
+      if (z2c > 0.3) {
+        var pcx = cx0, pcy = h * 0.5 - (y2c / z2c) * F;
+        var rad = h * 0.16;
+        var cg2 = ccx.createRadialGradient(pcx, pcy, 0, pcx, pcy, rad);
+        cg2.addColorStop(0, 'rgba(255,224,190,.55)');
+        cg2.addColorStop(0.35, 'rgba(255,206,170,.20)');
+        cg2.addColorStop(1, 'rgba(255,200,170,0)');
+        ccx.fillStyle = cg2;
+        ccx.beginPath();
+        ccx.ellipse(pcx, pcy, rad * 1.5, rad * 0.42, 0, 0, 6.283);
+        ccx.fill();
+      }
+    }
+
+    ccx.globalCompositeOperation = 'source-over';
+
+    coverMountains();
+  }
+
+  function enterCover() {
+    if (!coverOn) return;
+    coverOn = false;
+    cancelAnimationFrame(coverRAF);
+    coverWrap.classList.add('gone');
+    document.body.classList.add('entered');
+    started = true;
+    try {
+      startMusic();
+      if (musicBtn) {
+        musicBtn.setAttribute('data-state', 'playing');
+        musicBtn.setAttribute('aria-label', '暂停圣诞音乐');
+      }
+    } catch (e) {}
+    setTimeout(function () {
+      if (coverWrap && coverWrap.parentNode) coverWrap.parentNode.removeChild(coverWrap);
+    }, 1700);
+  }
+
+  coverResize();
+  initSea();
+  requestAnimationFrame(coverFrame);
+  if (enterBtn) enterBtn.addEventListener('click', function (e) { e.stopPropagation(); enterCover(); });
+  coverWrap.addEventListener('click', enterCover);
+  window.addEventListener('resize', function () { if (coverOn) coverResize(); });
 
   requestAnimationFrame(loop);
 })();
