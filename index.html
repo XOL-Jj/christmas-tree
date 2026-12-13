@@ -17,10 +17,13 @@
     filter: blur(0.45px) saturate(0.98) brightness(1.02);
     transform: translateZ(0);
     will-change: filter;
+    touch-action: none;
+    cursor: grab;
   }
 
   .atmosphere {
     position: fixed; inset: 0; pointer-events: none; mix-blend-mode: screen;
+    opacity: 0; animation: fadeIn 2.4s 1.1s ease both;
     background: radial-gradient(ellipse 46% 42% at 50% 56%,
                 rgba(255,208,236,.20) 0%, rgba(255,196,230,.09) 44%, rgba(255,190,225,0) 74%);
   }
@@ -39,7 +42,7 @@
       0 0 6px rgba(255,255,255,.5),
       0 0 18px rgba(210,225,255,.35),
       0 0 54px rgba(150,190,255,.28);
-    animation: greet 1.9s .15s cubic-bezier(.16,.84,.24,1) both;
+    animation: greet 1.7s 2.3s cubic-bezier(.16,.84,.24,1) both;
   }
   .greeting p { margin: 0; font-weight: 400; line-height: 1.24; letter-spacing: .07em; }
   .l1 { font-size: clamp(30px, 4.25vw, 76px); }
@@ -59,8 +62,14 @@
     .l2 { font-size: clamp(20px, 6.2vw, 38px); }
   }
 
-  .music-btn {
+  .music-wrap {
     position: fixed; right: 18px; top: 18px; z-index: 5;
+    opacity: 0; animation: uiIn .9s 2.8s ease both;
+  }
+  @keyframes uiIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+  .music-btn {
+    position: relative;
     width: 46px; height: 46px; padding: 0;
     display: grid; place-items: center;
     border-radius: 50%; cursor: pointer;
@@ -77,6 +86,7 @@
     box-shadow: 0 0 24px rgba(255,150,205,.32);
   }
   .music-btn[data-state="idle"] { animation: hint 2.6s ease-in-out infinite; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   @keyframes hint {
     0%, 100% { box-shadow: 0 0 0 0 rgba(255,170,215,.42); }
     50%      { box-shadow: 0 0 0 13px rgba(255,170,215,0); }
@@ -98,14 +108,14 @@
   <p class="l1">廖姐圣诞快乐</p>
   <p class="l2">天天开心</p>
 </div>
-<button class="music-btn" id="musicBtn" type="button" data-state="idle" aria-label="播放圣诞音乐" title="播放 / 暂停音乐">
+<div class="music-wrap"><button class="music-btn" id="musicBtn" type="button" data-state="idle" aria-label="播放圣诞音乐" title="播放 / 暂停音乐">
   <svg class="ico-play" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M9 18V5.2l10-2v12.4"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="15.6" r="3"/>
   </svg>
   <svg class="ico-pause" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
     <path d="M9.5 6v12M14.5 6v12"/>
   </svg>
-</button>
+</button></div>
 <script>
 (function () {
   'use strict';
@@ -221,6 +231,7 @@
   }
 
   var X, Y, Z, CR, CG, CB, N, HEART_START;
+  var dA, tA, bA;   /* 开场：延迟 / 类型 / 亮度 */
   function buildPoints() {
     P.length = 0;
     genTree(); genGround(); genStars(); genHeart();
@@ -233,6 +244,29 @@
       CR[i] = P[k + 3]; CG[i] = P[k + 4]; CB[i] = P[k + 5];
     }
     P.length = 0;
+
+    /* 开场动画：树的点从地面由下往上依次生长，星点、爱心后出现 */
+    dA = new Float32Array(N);
+    tA = new Uint8Array(N);
+    bA = new Float32Array(N);
+    for (var j = 0; j < N; j++) {
+      var ty, dly;
+      if (j < TREE_POINTS) {
+        ty = 0;
+        var hh = (Y[j] - 0.2) / TREE_HEIGHT;
+        if (hh < 0) hh = 0; else if (hh > 1) hh = 1;
+        dly = 0.02 + 0.58 * Math.pow(hh, 0.8);
+      } else if (j < TREE_POINTS + GROUND_POINTS) {
+        ty = 1; dly = 0.02;
+      } else if (j < HEART_START) {
+        ty = 2; dly = 0.70 + Math.random() * 0.30;
+      } else {
+        ty = 3; dly = 0.90;
+      }
+      tA[j] = ty;
+      dA[j] = dly;
+      bA[j] = 1;
+    }
   }
 
   /* ---------- 画布 / 投影 ---------- */
@@ -340,6 +374,13 @@
   /* ---------- 绘制一帧 ---------- */
   var angle = 0;
 
+  /* 开场动画状态 */
+  var INTRO_SEC = 2.9, INTRO_END = 3.8;
+  var introElapsed = 0, introOn = true;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    introOn = false; introElapsed = INTRO_END;
+  }
+
   function draw(dt) {
     var ca = Math.cos(angle), sa = Math.sin(angle);
     var cp = Math.cos(PITCH), sp = Math.sin(PITCH);
@@ -350,9 +391,49 @@
     var kz = BUCKETS / (DB_MAX - DB_MIN);
     var i, k;
 
+    /* 开场进度（0→1）与轻微推镜 */
+    var ip = 1;
+    if (introOn) {
+      introElapsed += dt;
+      ip = introElapsed / INTRO_SEC;
+      if (ip > 1) ip = 1;
+      if (introElapsed > INTRO_END) introOn = false;
+    }
+    var ie = 1 - Math.pow(1 - ip, 3);
+    var zoom = 1 + 0.14 * (1 - ie);
+    var zooming = zoom > 1.001;
+
     /* 1. 投影 */
     for (i = 0; i < N; i++) {
       var x = X[i], y = Y[i], z = Z[i];
+
+      if (introOn) {
+        var tt = (ip - dA[i]) / (1 - dA[i]);
+        if (tt <= 0) { bIdx[i] = -1; continue; }
+        if (tt > 1) tt = 1;
+        var e = 1 - Math.pow(1 - tt, 3);
+        var ty = tA[i];
+        if (ty === 0) {
+          /* 树：从地面旋着长出来 */
+          var sw = (1 - e) * 2.4, cw = Math.cos(sw), sn = Math.sin(sw);
+          var rx = x * cw - z * sn, rz = x * sn + z * cw;
+          var kk = 0.5 + 0.5 * e;
+          x = rx * kk; z = rz * kk;
+          y = 0.2 + (y - 0.2) * e;
+        } else if (ty === 1) {
+          /* 地面光环：由中心扩散 */
+          var sw2 = (1 - e) * 1.8, cw2 = Math.cos(sw2), sn2 = Math.sin(sw2);
+          var rx2 = x * cw2 - z * sn2, rz2 = x * sn2 + z * cw2;
+          x = rx2 * e; z = rz2 * e;
+        } else if (ty === 3) {
+          /* 爱心：弹一下 */
+          var pp = 0.45 + 0.55 * e + 0.12 * Math.sin(e * Math.PI);
+          x *= pp; z *= pp;
+          y = 12.9 + (y - 12.9) * pp;
+        }
+        bA[i] = e * e * (3 - 2 * e);
+      }
+
       var xz, zz;
       if (i >= HEART_START) { xz = x; zz = z; }
       else { xz = x * ca - z * sa; zz = x * sa + z * ca; }
@@ -363,6 +444,10 @@
       var f = FZ / zp;
       var sx = bx + xz * f * fit;
       var sy = by - yp * f * fit;
+      if (zooming) {
+        sx = Wl * 0.5 + (sx - Wl * 0.5) * zoom;
+        sy = Hl * 0.5 + (sy - Hl * 0.5) * zoom;
+      }
       if (sx < -6 || sx > Wl + 6 || sy < -6 || sy > Hl + 6) { bIdx[i] = -1; continue; }
 
       var sz = Math.round((2.9 - zp * 0.095) * fit);
@@ -393,7 +478,10 @@
       var cx = Math.round(sxA[i]);
       var cy = Math.round(syA[i]);
       var cr = CR[i], cg = CG[i], cb = CB[i];
-
+      if (introOn) {
+        var bl = bA[i];
+        cr = cr * bl; cg = cg * bl; cb = cb * bl;
+      }
 
       for (var ri = 0; ri < rows.length; ri += 2) {
         var yy = cy + rows[ri];
@@ -439,9 +527,20 @@
       }
     }
 
+    /* 开场收束的一下闪光 + 跟拍的音乐律动 */
+    var flash = 0, beatPulse = 0;
+    if (introOn) {
+      var df = Math.abs(ip - 0.94);
+      flash = df > 0.07 ? 0 : (1 - df / 0.07);
+    }
+    if (musicOn && actx && actx.state === 'running') {
+      var ph = (actx.currentTime / (60 / BPM)) % 1;
+      beatPulse = Math.exp(-ph * 4.5);
+    }
+
     bloomCtx.putImageData(bloomImg, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = BLOOM_ALPHA;
+    ctx.globalAlpha = BLOOM_ALPHA * (1 + 1.8 * flash + 0.16 * beatPulse);
     ctx.filter = 'blur(' + Math.round(BLOOM_SCALE * 1.1) + 'px)';
     ctx.drawImage(bloomCanvas, 0, 0, W, H);
     ctx.filter = 'none';
@@ -473,7 +572,8 @@
     last = ts;
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
-    angle += 0.27 * dt;
+    angle += 0.27 * dt + dragVel * 60 * dt;
+    dragVel *= Math.pow(0.0018, dt);
 
     var t0 = performance.now();
     draw(dt);
@@ -489,6 +589,25 @@
   buildPoints();
   allocBuffers();
   resize();
+
+  /* 拖动旋转：横向拖拽改变角度，松手后继续自动旋转 */
+  var dragging = false, dragX = 0, dragVel = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    dragging = true; dragX = e.clientX; dragVel = 0;
+    canvas.style.cursor = 'grabbing';
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - dragX;
+    dragX = e.clientX;
+    angle += dx * 0.006;
+    dragVel = dx * 0.0006;
+  });
+  function endDrag() { dragging = false; canvas.style.cursor = 'grab'; }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', function () { if (dragging) endDrag(); });
 
   var rt = 0;
   window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(resize, 140); });
