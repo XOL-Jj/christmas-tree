@@ -309,7 +309,7 @@
         ty = 0;
         var hh = (Y[j] - 0.2) / TREE_HEIGHT;
         if (hh < 0) hh = 0; else if (hh > 1) hh = 1;
-        dly = 0.02 + 0.58 * Math.pow(hh, 0.8);
+        dly = 0.03 + 0.17 * Math.pow(hh, 0.6);
       } else if (j < TREE_POINTS + GROUND_POINTS) {
         ty = 1; dly = 0.02;
       } else if (j < HEART_START) {
@@ -547,7 +547,7 @@
   var started = false;   /* 点击「点击观看」后才开始渲染圣诞树 */
 
   /* 开场动画状态 */
-  var INTRO_SEC = 2.9, INTRO_END = 3.8;
+  var INTRO_SEC = 3.3, INTRO_END = 4.3;
   var introElapsed = 0, introOn = true;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     introOn = false; introElapsed = INTRO_END;
@@ -572,7 +572,7 @@
       if (introElapsed > INTRO_END) introOn = false;
     }
     var ie = 1 - Math.pow(1 - ip, 3);
-    var zoom = 1 + 0.14 * (1 - ie);
+    var zoom = 1 + 0.92 * (1 - ie);
     var zooming = zoom > 1.001;
 
     /* 鼠标视差：整场景轻微跟随指针 */
@@ -591,15 +591,16 @@
         var tt = (ip - dA[i]) / (1 - dA[i]);
         if (tt <= 0) { bIdx[i] = -1; continue; }
         if (tt > 1) tt = 1;
-        var e = 1 - Math.pow(1 - tt, 3);
+        var e = tt * tt * (3 - 2 * tt);
         var ty = tA[i];
         if (ty === 0) {
-          /* 树：从地面旋着长出来 */
-          var sw = (1 - e) * 2.4, cw = Math.cos(sw), sn = Math.sin(sw);
+          /* 树：外圈旋涡卷进来，同时从下方升起 */
+          var sw = (1 - e) * 5.6, cw = Math.cos(sw), sn = Math.sin(sw);
           var rx = x * cw - z * sn, rz = x * sn + z * cw;
-          var kk = 0.5 + 0.5 * e;
+          var kk = 1 + 2.6 * (1 - e) * (1 - e);
           x = rx * kk; z = rz * kk;
-          y = 0.2 + (y - 0.2) * e;
+          /* 高度基本保持，形成从地面直卷到树顶的旋涡柱 */
+          y = y - 1.1 * (1 - e) * (1 - e);
         } else if (ty === 1) {
           /* 地面光环：由中心扩散 */
           var sw2 = (1 - e) * 1.8, cw2 = Math.cos(sw2), sn2 = Math.sin(sw2);
@@ -611,7 +612,7 @@
           x *= pp; z *= pp;
           y = 12.9 + (y - 12.9) * pp;
         }
-        bA[i] = e * e * (3 - 2 * e);
+        bA[i] = 0.18 + 0.82 * (e * e * (3 - 2 * e));
       }
 
       var xz, zz;
