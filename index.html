@@ -89,6 +89,7 @@
     opacity: 0;
   }
   body.entered .greeting { animation: greet 1.7s 2.9s cubic-bezier(.16,.84,.24,1) both; }
+  body.wish .greeting { opacity: 0 !important; animation: none; transition: opacity .5s ease; }
   .greeting p { margin: 0; font-weight: 400; line-height: 1.16; letter-spacing: .015em; }
   .l1 { font-size: clamp(38px, 5.6vw, 98px); }
 
@@ -331,6 +332,42 @@
   }
 
 
+
+  /* ---------- 场景三：粒子祝福字 ---------- */
+  var WISH_COUNT = 0;
+
+  function genWish() {
+    var W = 1000, H = 380;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 200px "STXingkai","华文行楷","KaiTi","STKaiti",serif';
+    g.fillText('天天开心', W / 2, H / 2 + 6);
+
+    var d = g.getImageData(0, 0, W, H).data;
+    var xs = [], ys = [];
+    for (var y = 0; y < H; y += 2) {
+      for (var x = 0; x < W; x += 2) {
+        if (d[(y * W + x) * 4 + 3] < 120) continue;
+        xs.push(x); ys.push(y);
+      }
+    }
+    WISH_COUNT = 0;
+    for (var i = 0; i < xs.length; i++) {
+      var wx = (xs[i] / W - 0.5) * 18.5;
+      var wy = (1 - ys[i] / H) * 7.2 + 4.8;
+      var tint = Math.random();
+      push(wx + rnd(-0.04, 0.04), wy + rnd(-0.04, 0.04), rnd(-0.35, 0.35),
+           255,
+           tint < 0.7 ? 236 : 198,
+           tint < 0.7 ? 244 : 255);
+      WISH_COUNT++;
+    }
+  }
+
   /* ---------- 场景二：圣诞老人与雪橇（从矢量图采样成粒子） ---------- */
   var SANTA_COUNT = 0;
 
@@ -454,10 +491,14 @@
       genTree(); genGround(); genStars(); genHeart();
       BB_FROM = P.length / 6 - HEART_POINTS;
       BB_TO = P.length / 6;
-    } else {
+    } else if (sceneMode === 1) {
       genSanta(); genStars();
       BB_FROM = 0;
       BB_TO = SANTA_COUNT;
+    } else {
+      genWish(); genStars();
+      BB_FROM = 0;
+      BB_TO = WISH_COUNT;
     }
     N = P.length / 6;
     HEART_START = N - HEART_POINTS;
@@ -477,7 +518,13 @@
     bA = new Float32Array(N);
     for (var j = 0; j < N; j++) {
       var ty, dly;
-      if (sceneMode === 1) {
+      if (sceneMode === 2) {
+        if (bbA[j]) {
+          ty = 0; dly = 0.02 + 0.16 * Math.random();
+        } else {
+          ty = 2; dly = 0.55 + Math.random() * 0.35;
+        }
+      } else if (sceneMode === 1) {
         if (bbA[j]) {
           var hh2 = (Y[j] - 2.0) / 13.0;
           if (hh2 < 0) hh2 = 0; else if (hh2 > 1) hh2 = 1;
@@ -723,9 +770,14 @@
   }
 
   /* 场景切换：粒子重新收拢成新图案 */
-  function switchScene(mode) {
+  var SCENE_TOTAL = 3, slideDir = 0;
+
+  function switchScene(mode, dir) {
+    mode = ((mode % SCENE_TOTAL) + SCENE_TOTAL) % SCENE_TOTAL;
     if (mode === sceneMode) return;
+    slideDir = dir || 0;
     sceneMode = mode;
+    document.body.classList.toggle('wish', mode === 2);
     buildPoints();
     allocBuffers();
     introElapsed = 0;
@@ -733,10 +785,15 @@
     angle = 0;
   }
 
+  function nextScene(dir) { switchScene(sceneMode + (dir < 0 ? -1 : 1), dir); }
+
   window.addEventListener('keydown', function (e) {
     if (!started) return;
-    if (e.key === 'ArrowRight') switchScene(1);
-    else if (e.key === 'ArrowLeft') switchScene(0);
+    if (e.key === 'ArrowRight') nextScene(1);
+    else if (e.key === 'ArrowLeft') nextScene(-1);
+    else if (e.key === '1') switchScene(0, -1);
+    else if (e.key === '2') switchScene(1, 1);
+    else if (e.key === '3') switchScene(2, 1);
   });
 
   /* ---------- 绘制一帧 ---------- */
@@ -771,6 +828,12 @@
     var ie = 1 - Math.pow(1 - ip, 3);
     var zoom = 1 + 0.92 * (1 - ie);
     var zooming = zoom > 1.001;
+
+    /* 切场景时整幅画面从侧边推入，像翻卡片 */
+    if (introOn && slideDir) {
+      bx += slideDir * W * 0.34 * (1 - ie);
+      by += 0;
+    }
 
     /* 鼠标视差：整场景轻微跟随指针 */
     camX += (camTX * 16 - camX) * Math.min(1, dt * 5);
@@ -1800,6 +1863,8 @@
     palmHist.length = 0;
   }
 
+  var poseHold = 0, lastPose = '', poseLock = 0;
+
   function gestureTick(ts) {
     if (!gestureOn) return;
     camLoop = requestAnimationFrame(gestureTick);
@@ -1809,12 +1874,59 @@
 
     var res = null;
     try { res = handLandmarker.detectForVideo(camVideo, ts); } catch (e) { return; }
-    if (!res || !res.landmarks || !res.landmarks.length) { palmHist.length = 0; return; }
+    if (!res || !res.landmarks || !res.landmarks.length) {
+      palmHist.length = 0; poseHold = 0; lastPose = '';
+      return;
+    }
 
     var lm = res.landmarks[0];
+
+    /* ---------- 静态手势：握拳 / 张开手掌 / 比心 ---------- */
+    var ext = [
+      lm[8].y < lm[6].y - 0.012,
+      lm[12].y < lm[10].y - 0.012,
+      lm[16].y < lm[14].y - 0.012,
+      lm[20].y < lm[18].y - 0.012
+    ];
+    var nExt = (ext[0] ? 1 : 0) + (ext[1] ? 1 : 0) + (ext[2] ? 1 : 0) + (ext[3] ? 1 : 0);
+    var pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.055;
+    var spread = Math.hypot(lm[8].x - lm[20].x, lm[8].y - lm[20].y);
+
+    var pose = '';
+    if (pinch && ext[1] && ext[2]) pose = 'heart';
+    else if (nExt === 0) pose = 'fist';
+    else if (nExt === 4 && spread > 0.14) pose = 'palm';
+
+    if (pose && pose === lastPose) poseHold++;
+    else { lastPose = pose; poseHold = pose ? 1 : 0; }
+
+    if (pose && poseHold >= 3 && ts > poseLock) {
+      poseLock = ts + 1600;
+      poseHold = 0;
+      var w2 = canvas.width, h2 = canvas.height, bi;
+      if (pose === 'fist') {
+        nextScene(1);
+        toast('握拳 → 下一个画面');
+      } else if (pose === 'palm') {
+        for (bi = 0; bi < 6; bi++) {
+          spawnBurst(w2 * (0.18 + Math.random() * 0.64), h2 * (0.18 + Math.random() * 0.5));
+        }
+        toast('张开手掌 → 撒一把星光');
+      } else if (pose === 'heart') {
+        switchScene(2, 1);
+        for (bi = 0; bi < 10; bi++) {
+          spawnBurst(w2 * (0.12 + Math.random() * 0.76), h2 * (0.15 + Math.random() * 0.6));
+        }
+        toast('比心 ❤ 彩蛋解锁');
+      }
+      palmHist.length = 0;
+      return;
+    }
+
+    /* ---------- 动态手势：左右挥手 ---------- */
     var idxs = [0, 5, 9, 13, 17], sx = 0;
     for (var i = 0; i < idxs.length; i++) sx += lm[idxs[i]].x;
-    var px = 1 - sx / idxs.length;   /* 预览是镜像的，所以取反 */
+    var px = 1 - sx / idxs.length;
 
     palmHist.push({ t: ts, x: px });
     while (palmHist.length > 2 && ts - palmHist[0].t > 520) palmHist.shift();
@@ -1827,15 +1939,9 @@
     if (dt > 110 && dt < 480 && Math.abs(dx) > 0.16) {
       swipeLock = ts + 1300;
       palmHist.length = 0;
-      if (dx < 0) {
-        switchScene(1);
-        toast('挥手 ← 圣诞老人与雪橇');
-      } else {
-        switchScene(0);
-        toast('挥手 → 圣诞树');
-      }
-      var w = canvas.width, h = canvas.height;
-      spawnBurst(w * 0.5, h * 0.5);
+      if (dx < 0) { nextScene(1); toast('挥手 ← 下一个画面'); }
+      else { nextScene(-1); toast('挥手 → 上一个画面'); }
+      spawnBurst(canvas.width * 0.5, canvas.height * 0.5);
     }
   }
 
