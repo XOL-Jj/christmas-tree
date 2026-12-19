@@ -527,10 +527,11 @@
   /* ---------- 场景二：圣诞老人与雪橇（从矢量图采样成粒子） ---------- */
   var SANTA_COUNT = 0;
 
+  /* 麋鹿：面朝左（在前面拉），雪橇在右后方 */
   function deer(g, x, y, s) {
     g.fillStyle = '#a4703f';
     g.beginPath(); g.ellipse(x, y, 74 * s, 40 * s, 0, 0, 6.283); g.fill();
-    g.beginPath(); g.ellipse(x + 64 * s, y - 48 * s, 26 * s, 21 * s, -0.2, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(x - 64 * s, y - 48 * s, 26 * s, 21 * s, 0.2, 0, 6.283); g.fill();
     g.strokeStyle = '#a4703f'; g.lineWidth = 13 * s; g.lineCap = 'round';
     g.beginPath();
     g.moveTo(x - 44 * s, y + 28 * s); g.lineTo(x - 52 * s, y + 96 * s);
@@ -539,11 +540,11 @@
     g.stroke();
     g.strokeStyle = '#d8b177'; g.lineWidth = 8 * s;
     g.beginPath();
-    g.moveTo(x + 64 * s, y - 64 * s); g.lineTo(x + 48 * s, y - 104 * s); g.lineTo(x + 28 * s, y - 116 * s);
-    g.moveTo(x + 48 * s, y - 104 * s); g.lineTo(x + 66 * s, y - 124 * s);
+    g.moveTo(x - 64 * s, y - 64 * s); g.lineTo(x - 48 * s, y - 104 * s); g.lineTo(x - 28 * s, y - 116 * s);
+    g.moveTo(x - 48 * s, y - 104 * s); g.lineTo(x - 66 * s, y - 124 * s);
     g.stroke();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(x + 84 * s, y - 46 * s, 9 * s, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(x - 84 * s, y - 46 * s, 9 * s, 0, 6.283); g.fill();
   }
 
   function drawSantaScene(g, W, H) {
@@ -551,9 +552,14 @@
     deer(g, 210, 300, 1.0);
     deer(g, 120, 350, 0.86);
 
-    /* 连接绳 */
+    /* 挽具缰绳：从麋鹿肩背拉到雪橇前缘 */
     g.strokeStyle = 'rgba(240,220,190,.9)'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(286, 292); g.quadraticCurveTo(420, 330, 560, 372); g.stroke();
+    g.beginPath(); g.moveTo(178, 274); g.quadraticCurveTo(360, 306, 566, 372); g.stroke();
+    g.beginPath(); g.moveTo(104, 326); g.quadraticCurveTo(182, 306, 258, 300); g.stroke();
+    /* 挽具带（横过鹿身） */
+    g.strokeStyle = '#e0a04a'; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(246, 268); g.lineTo(232, 330); g.stroke();
+    g.beginPath(); g.moveTo(150, 316); g.lineTo(138, 372); g.stroke();
 
     /* 雪橇主体 */
     var body = g.createLinearGradient(560, 300, 960, 470);
@@ -1007,10 +1013,12 @@
     }
     var ie = 1 - Math.pow(1 - ip, 3);
     var zoom = 1;
+    /* 特写锚点：树底（画面下方 66% 处），围绕它放大/拉远 */
+    var zAx = W * 0.5, zAy = H * 0.66;
     if (introOn && sceneMode === 0) {
-      /* 特写：从树底的近距离拉远到全景（由近及远） */
-      zoom = 1 + 2.5 * (1 - ie);
-      by -= (1 - ie) * (1 - ie) * H * 0.135;
+      /* 由近及远：从约 6 倍特写慢慢拉到全景，用 (1-ip)^1.5 让开头停留更久 */
+      var zt = 1 - ip; if (zt < 0) zt = 0;
+      zoom = 1 + 4.4 * Math.pow(zt, 1.5);
     }
     var zooming = zoom > 1.001;
 
@@ -1042,7 +1050,7 @@
             /* 树：粒子从地面冒出，绕着树轴旋转着升到自己的位置 */
             var sw = (1 - e) * 3.4, cw = Math.cos(sw), sn = Math.sin(sw);
             var rx = x * cw - z * sn, rz = x * sn + z * cw;
-            var kk = 0.10 + 0.90 * e;
+            var kk = 0.94 + 0.06 * e;
             x = rx * kk; z = rz * kk;
             y = 0.3 + (y - 0.3) * Math.pow(e, 1.25);
           } else {
@@ -1077,15 +1085,15 @@
       var sx = bx + xz * f * fit;
       var sy = by - yp * f * fit;
       if (zooming) {
-        sx = Wl * 0.5 + (sx - Wl * 0.5) * zoom;
-        sy = Hl * 0.5 + (sy - Hl * 0.5) * zoom;
+        sx = zAx + (sx - zAx) * zoom;
+        sy = zAy + (sy - zAy) * zoom;
       }
       if (sx < -6 || sx > Wl + 6 || sy < -6 || sy > Hl + 6) { bIdx[i] = -1; continue; }
 
       var szGrow = 1;
-      if (introOn) szGrow = 0.35 + 0.65 * e;
-      var sz = Math.round((2.9 - zp * 0.095) * fit * szGrow);
-      if (sz < 1) sz = 1; else if (sz > 2) sz = 2;
+      if (introOn) szGrow = 0.45 + 0.55 * e;
+      var sz = Math.round((2.9 - zp * 0.095) * fit * szGrow * (1 + (zoom - 1) * 0.42));
+      if (sz < 1) sz = 1; else if (sz > 3) sz = 3;
       szA[i] = sz;
       sxA[i] = sx;
       syA[i] = sy;
@@ -1212,8 +1220,8 @@
       var seedF = FZ / seedZp;
       var seedX0 = bx;
       var seedY0 = by - (0.2 * cp - CAM_HEIGHT) * seedF * fit;
-      var seedPx = Wl * 0.5 + (seedX0 - Wl * 0.5) * zoom;
-      var seedPy = Hl * 0.5 + (seedY0 - Hl * 0.5) * zoom;
+      var seedPx = zAx + (seedX0 - zAx) * zoom;
+      var seedPy = zAy + (seedY0 - zAy) * zoom;
       var seedK = 1 - ip / 0.30;
       if (seedK < 0) seedK = 0; else if (seedK > 1) seedK = 1;
       var seedR = H * (0.05 + 0.10 * (1 - seedK));
