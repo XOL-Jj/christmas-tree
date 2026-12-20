@@ -90,6 +90,9 @@
   }
   body.entered .greeting { animation: greet 1.7s 2.9s cubic-bezier(.16,.84,.24,1) both; }
   body.wish .greeting { opacity: 0 !important; animation: none; transition: opacity .5s ease; }
+  @media (min-aspect-ratio: 1/1) {
+    body.scene1 .greeting { top: 11.5vh; transition: top .6s ease; }
+  }
   .greeting p { margin: 0; font-weight: 400; line-height: 1.16; letter-spacing: .015em; }
   .l1 { font-size: clamp(38px, 5.6vw, 98px); }
 
@@ -513,14 +516,21 @@
       for (var x = 0; x < W; x += 2) {
         var idx = (y * W + x) * 4;
         if (d[idx + 3] < 110) continue;
-        var wx = (x / W - 0.5) * 13.5;
-        var wy = (1 - y / H) * 13.2 + 1.0 + rnd(-0.04, 0.04);
+        var wx = (x / W - 0.5) * 13.5 + rnd(-0.055, 0.055);
+        var wy = (1 - y / H) * 13.2 + 1.0 + rnd(-0.055, 0.055);
         push(wx, wy, rnd(-0.3, 0.3),
              Math.min(255, (d[idx] * 1.06 + 8) * dim + 18),
              Math.min(255, (d[idx + 1] * 1.06 + 8) * dim + 18),
              Math.min(255, (d[idx + 2] * 1.06 + 8) * dim + 18));
         GIFT_COUNT++;
       }
+    }
+    /* 礼盒周围飘散的星屑 */
+    for (var sp = 0; sp < 110; sp++) {
+      var sb = 0.45 + Math.random() * 0.55;
+      push(rnd(-8.5, 8.5), rnd(1.0, 15.5), rnd(-0.4, 0.4),
+           255 * sb, (228 + Math.random() * 22) * sb, (176 + Math.random() * 50) * sb);
+      GIFT_COUNT++;
     }
   }
 
@@ -530,83 +540,131 @@
   /* 麋鹿：面朝左（在前面拉），雪橇在右后方 */
   function deer(g, x, y, s) {
     g.fillStyle = '#a4703f';
-    g.beginPath(); g.ellipse(x, y, 74 * s, 40 * s, 0, 0, 6.283); g.fill();
-    g.beginPath(); g.ellipse(x - 64 * s, y - 48 * s, 26 * s, 21 * s, 0.2, 0, 6.283); g.fill();
-    g.strokeStyle = '#a4703f'; g.lineWidth = 13 * s; g.lineCap = 'round';
+    g.beginPath(); g.ellipse(x, y, 74 * s, 38 * s, 0, 0, 6.283); g.fill();      /* 身体 */
+    /* 脖子：从身体斜向左上到头部 */
     g.beginPath();
-    g.moveTo(x - 44 * s, y + 28 * s); g.lineTo(x - 52 * s, y + 96 * s);
-    g.moveTo(x + 34 * s, y + 28 * s); g.lineTo(x + 28 * s, y + 96 * s);
-    g.moveTo(x - 8 * s, y + 34 * s); g.lineTo(x - 2 * s, y + 98 * s);
-    g.stroke();
-    g.strokeStyle = '#d8b177'; g.lineWidth = 8 * s;
+    g.moveTo(x - 34 * s, y - 22 * s);
+    g.lineTo(x - 68 * s, y - 58 * s);
+    g.lineTo(x - 94 * s, y - 44 * s);
+    g.lineTo(x - 46 * s, y + 10 * s);
+    g.closePath(); g.fill();
+    /* 头 */
+    g.beginPath(); g.ellipse(x - 86 * s, y - 56 * s, 28 * s, 20 * s, 0.25, 0, 6.283); g.fill();
+    /* 四条腿 */
+    g.strokeStyle = '#a4703f'; g.lineWidth = 12 * s; g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(x - 64 * s, y - 64 * s); g.lineTo(x - 48 * s, y - 104 * s); g.lineTo(x - 28 * s, y - 116 * s);
-    g.moveTo(x - 48 * s, y - 104 * s); g.lineTo(x - 66 * s, y - 124 * s);
+    g.moveTo(x - 44 * s, y + 22 * s); g.lineTo(x - 52 * s, y + 94 * s);
+    g.moveTo(x + 30 * s, y + 22 * s); g.lineTo(x + 38 * s, y + 92 * s);
+    g.moveTo(x - 8 * s, y + 28 * s); g.lineTo(x - 4 * s, y + 96 * s);
     g.stroke();
+    /* 尾巴 */
+    g.beginPath(); g.ellipse(x + 72 * s, y - 8 * s, 13 * s, 8 * s, 0.5, 0, 6.283); g.fill();
+    /* 鹿角 */
+    g.strokeStyle = '#d8b177'; g.lineWidth = 7 * s;
+    g.beginPath();
+    g.moveTo(x - 88 * s, y - 72 * s); g.lineTo(x - 74 * s, y - 108 * s); g.lineTo(x - 50 * s, y - 122 * s);
+    g.moveTo(x - 74 * s, y - 108 * s); g.lineTo(x - 98 * s, y - 126 * s);
+    g.moveTo(x - 66 * s, y - 116 * s); g.lineTo(x - 40 * s, y - 132 * s);
+    g.stroke();
+    /* 眼睛 */
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(x - 84 * s, y - 46 * s, 9 * s, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(x - 98 * s, y - 58 * s, 6 * s, 0, 6.283); g.fill();
   }
 
   function drawSantaScene(g, W, H) {
-    /* 两只驯鹿 */
-    deer(g, 210, 300, 1.0);
-    deer(g, 120, 350, 0.86);
+    /* 两只麋鹿：一远一近，都在雪橇前方（左侧） */
+    deer(g, 112, 250, 0.84);
+    deer(g, 240, 352, 1.04);
 
-    /* 挽具缰绳：从麋鹿肩背拉到雪橇前缘 */
+    /* 缰绳：从麋鹿肩背拉到雪橇前缘 */
     g.strokeStyle = 'rgba(240,220,190,.9)'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(178, 274); g.quadraticCurveTo(360, 306, 566, 372); g.stroke();
-    g.beginPath(); g.moveTo(104, 326); g.quadraticCurveTo(182, 306, 258, 300); g.stroke();
-    /* 挽具带（横过鹿身） */
-    g.strokeStyle = '#e0a04a'; g.lineWidth = 7;
-    g.beginPath(); g.moveTo(246, 268); g.lineTo(232, 330); g.stroke();
-    g.beginPath(); g.moveTo(150, 316); g.lineTo(138, 372); g.stroke();
+    g.beginPath(); g.moveTo(84, 212); g.quadraticCurveTo(330, 246, 596, 334); g.stroke();
+    g.beginPath(); g.moveTo(210, 300); g.quadraticCurveTo(400, 300, 600, 342); g.stroke();
 
-    /* 雪橇主体 */
-    var body = g.createLinearGradient(560, 300, 960, 470);
-    body.addColorStop(0, '#e0453a');
-    body.addColorStop(1, '#a51f1c');
+    /* 雪橇滑板（金色） */
+    g.strokeStyle = '#f2c45e'; g.lineWidth = 11; g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(610, 462); g.quadraticCurveTo(752, 494, 958, 446);
+    g.stroke();
+    /* 滑板前端翘起的卷头 */
+    g.beginPath();
+    g.moveTo(612, 462);
+    g.quadraticCurveTo(594, 456, 584, 434);
+    g.quadraticCurveTo(576, 414, 594, 410);
+    g.stroke();
+    /* 支撑杆 */
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(650, 412); g.lineTo(646, 468);
+    g.moveTo(904, 418); g.lineTo(906, 462);
+    g.stroke();
+
+    /* 雪橇车厢 */
+    var body = g.createLinearGradient(0, 330, 0, 430);
+    body.addColorStop(0, '#e04a3c');
+    body.addColorStop(1, '#8f1a1a');
     g.fillStyle = body;
     g.beginPath();
-    g.moveTo(556, 372);
-    g.quadraticCurveTo(700, 292, 962, 330);
-    g.quadraticCurveTo(996, 372, 948, 404);
-    g.lineTo(610, 418);
-    g.quadraticCurveTo(556, 414, 556, 372);
+    g.moveTo(592, 332);                              /* 车头尖 */
+    g.quadraticCurveTo(622, 390, 668, 412);          /* 车头下滑 */
+    g.lineTo(930, 412);                              /* 车底 */
+    g.quadraticCurveTo(976, 402, 976, 346);          /* 车尾上翘 */
+    g.quadraticCurveTo(892, 386, 800, 382);          /* 上沿（凹） */
+    g.quadraticCurveTo(690, 378, 592, 332);
     g.closePath();
     g.fill();
 
-    /* 金色装饰与滑板 */
-    g.strokeStyle = '#f2c15a'; g.lineWidth = 9; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(578, 412); g.quadraticCurveTo(770, 440, 952, 404); g.stroke();
-    g.lineWidth = 10;
-    g.beginPath(); g.moveTo(596, 432); g.quadraticCurveTo(720, 486, 962, 430); g.stroke();
-    g.beginPath(); g.moveTo(596, 432); g.lineTo(596, 452); g.stroke();
+    /* 金色沿边 + 车头卷饰 */
+    g.strokeStyle = '#f2c45e'; g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(594, 334);
+    g.quadraticCurveTo(690, 378, 800, 380);
+    g.quadraticCurveTo(892, 384, 974, 346);
+    g.stroke();
+    g.fillStyle = '#f2c45e';
+    g.beginPath(); g.arc(588, 330, 14, 0, 6.283); g.fill();
 
-    /* 圣诞老人 */
+    /* 车尾的礼物袋 */
+    g.fillStyle = '#d9a04a';
+    g.beginPath(); g.ellipse(922, 356, 44, 40, 0.2, 0, 6.283); g.fill();
+    g.fillStyle = '#b9812f';
+    g.beginPath(); g.ellipse(922, 326, 14, 10, 0, 0, 6.283); g.fill();
+
+    /* 圣诞老人：坐在雪橇里 */
     g.fillStyle = '#e0453a';
-    g.beginPath(); g.ellipse(724, 332, 64, 74, -0.12, 0, 6.283); g.fill();
-    g.fillStyle = '#ffffff';
-    g.beginPath(); g.ellipse(736, 352, 17, 40, -0.12, 0, 6.283); g.fill();
-    g.fillStyle = '#3a2a2a';
-    g.beginPath(); g.ellipse(724, 388, 66, 12, -0.1, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(772, 318, 56, 66, -0.10, 0, 6.283); g.fill();   /* 身体 */
+    g.fillStyle = '#33221f';
+    g.beginPath(); g.ellipse(772, 356, 56, 11, -0.06, 0, 6.283); g.fill();   /* 腰带 */
+    g.fillStyle = '#f2c45e';
+    g.fillRect(760, 344, 26, 24);                                             /* 带扣 */
+
     g.fillStyle = '#f6d9c4';
-    g.beginPath(); g.ellipse(742, 246, 33, 35, 0, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(782, 246, 32, 34, 0, 0, 6.283); g.fill();        /* 脸 */
+    g.fillStyle = '#2b1a18';
+    g.beginPath(); g.arc(768, 240, 4, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(794, 240, 4, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(782, 254, 7, 0, 6.283); g.fill();                    /* 鼻子 */
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.ellipse(744, 282, 36, 32, 0, 0, 6.283); g.fill();
+    g.beginPath(); g.ellipse(784, 288, 38, 36, 0, 0, 6.283); g.fill();        /* 胡子 */
     g.fillStyle = '#e0453a';
     g.beginPath();
-    g.moveTo(706, 226);
-    g.quadraticCurveTo(738, 166, 782, 222);
-    g.quadraticCurveTo(744, 246, 706, 226);
-    g.fill();
+    g.moveTo(744, 224);
+    g.quadraticCurveTo(766, 154, 814, 198);
+    g.quadraticCurveTo(792, 224, 744, 224);
+    g.closePath(); g.fill();                                                  /* 帽子 */
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(708, 228, 13, 0, 6.283); g.fill();
-    g.beginPath(); g.ellipse(742, 214, 34, 10, -0.1, 0, 6.283); g.fill();
-    /* 手臂 */
-    g.strokeStyle = '#e0453a'; g.lineWidth = 26; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(766, 320); g.lineTo(842, 352); g.stroke();
+    g.beginPath(); g.ellipse(782, 212, 33, 9, -0.12, 0, 6.283); g.fill();   /* 帽檐 */
+    g.beginPath(); g.arc(818, 192, 12, 0, 6.283); g.fill();                   /* 绒球 */
+
+    /* 手臂：伸向前方握住缰绳 */
+    g.strokeStyle = '#e0453a'; g.lineWidth = 24; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(788, 306); g.quadraticCurveTo(742, 320, 706, 318); g.stroke();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(850, 356, 15, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(694, 318, 14, 0, 6.283); g.fill();
+
+    /* 从雪橇前缘到手里的那截缰绳 */
+    g.strokeStyle = 'rgba(240,220,190,.9)'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(600, 334); g.quadraticCurveTo(646, 330, 690, 318); g.stroke();
   }
 
   function genSanta() {
@@ -629,15 +687,16 @@
     var total = xs.length;
     var step = Math.max(1, Math.floor(total / 40000));
     SANTA_COUNT = 0;
+    var kp = (window.innerWidth < window.innerHeight) ? 0.78 : 1.0;
     for (var i = 0; i < total; i += step) {
-      var wx = (xs[i] / W - 0.5) * 23.0;
-      var wy = (1 - ys[i] / H) * 14.0 + 2.6 + rnd(-0.05, 0.05);
+      var wx = ((xs[i] / W - 0.5) * 23.0) * kp + rnd(-0.06, 0.06);
+      var wy = 8.9 + ((1 - ys[i] / H) * 14.0 + 1.9 - 8.9) * kp + rnd(-0.06, 0.06);
       /* 压暗，避免被辉光冲成白色 */
-      var dim = 0.42 + 0.10 * Math.random();
+      var dim = 0.52 + 0.12 * Math.random();
       push(wx, wy, rnd(-0.3, 0.3),
-           Math.min(255, (rs[i] * 1.06 + 8) * (rs[i] > 200 ? 0.72 : 1) * dim + 30),
-           Math.min(255, (gs[i] * 1.06 + 8) * (gs[i] > 200 ? 0.72 : 1) * dim + 30),
-           Math.min(255, (bs[i] * 1.06 + 8) * (bs[i] > 200 ? 0.72 : 1) * dim + 30));
+           Math.min(255, (rs[i] * 1.04 + 6) * (rs[i] > 200 ? 0.80 : 1) * dim + 18),
+           Math.min(255, (gs[i] * 1.04 + 6) * (gs[i] > 200 ? 0.80 : 1) * dim + 18),
+           Math.min(255, (bs[i] * 1.04 + 6) * (bs[i] > 200 ? 0.80 : 1) * dim + 18));
       SANTA_COUNT++;
     }
   }
@@ -962,6 +1021,7 @@
     slideDir = dir || 0;
     sceneMode = mode;
     document.body.classList.toggle('wish', mode === 2);
+    document.body.classList.toggle('scene1', mode === 1);
     buildPoints();
     allocBuffers();
     introElapsed = 0;
@@ -2300,7 +2360,7 @@
     document.body.classList.add('wish');
     if (giftPanel) giftPanel.classList.add('show');
     renderGiftPhotos();
-    toast('礼盒打开啦 · 上滑 / 下滑 收起');
+    toast('礼盒打开啦 · 上滑 / 下滑 / 点击画面 收起');
     burstFireworks(3);
   }
 
