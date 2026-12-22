@@ -175,25 +175,6 @@
   .gift-close { border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); color: rgba(235,240,255,.8); }
   @media (max-width: 520px) { .gift-grid { gap: 10px; } .gift-inner { padding: 16px 10px; } .gift-sub { margin-bottom: 18px; } .gift-code-view { padding: 30px 14px 54px; } .gift-x { top: 12px; right: 12px; width: 38px; height: 38px; } }
 
-  .pager {
-    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
-    z-index: 4; display: flex; align-items: center; gap: 12px;
-    padding: 7px 13px; border-radius: 999px;
-    background: rgba(8,10,22,.45); border: 1px solid rgba(255,255,255,.14);
-    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    opacity: 0; pointer-events: none; transition: opacity .6s ease;
-    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  }
-  body.entered .pager { opacity: .92; pointer-events: auto; }
-  .pg-btn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; flex: 0 0 auto; }
-  .pg-btn:hover { background: rgba(255,255,255,.18); }
-  .pg-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .pg-dots { display: flex; gap: 6px; align-items: center; }
-  .pg-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.28); transition: all .25s ease; }
-  .pg-dot.on { background: #ffe6b0; box-shadow: 0 0 8px rgba(255,214,150,.8); width: 16px; border-radius: 3px; }
-  .pg-hint { font-size: 11px; letter-spacing: .03em; color: rgba(230,238,255,.62); white-space: nowrap; }
-  @media (max-aspect-ratio: 1/1) { .pg-hint { font-size: 9.5px; } .pager { gap: 8px; padding: 6px 9px; } }
-
   .toast {
     position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 12px);
     z-index: 9; padding: 10px 20px; border-radius: 999px;
@@ -299,14 +280,6 @@
     </div>
   </div>
   <input id="giftFile" type="file" accept="image/*" multiple hidden>
-</div>
-<div class="pager" id="pager">
-  <button class="pg-btn" id="pgPrev" type="button" aria-label="上一页">‹</button>
-  <div class="pg-mid">
-    <div class="pg-dots" id="pgDots"></div>
-    <div class="pg-hint" id="pgHint">点 ‹ › 或左右滑动 / 键盘 ← → · 手势：✌️ 下一页　☝️ 上一页</div>
-  </div>
-  <button class="pg-btn" id="pgNext" type="button" aria-label="下一页">›</button>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -579,68 +552,6 @@
       push(rnd(-8.5, 8.5), rnd(1.0, 15.5), rnd(-0.4, 0.4),
            255 * sb, (228 + Math.random() * 22) * sb, (176 + Math.random() * 50) * sb);
       GIFT_COUNT++;
-    }
-  }
-
-  /* ---------- 场景四：圣诞花环（从矢量图采样） ---------- */
-  var WREATH_COUNT = 0, WREATH_CY = 7.65;
-
-  function drawWreath(g) {
-    var cx = 400, cy = 420, R = 208;
-    g.strokeStyle = '#2c5c9a'; g.lineWidth = 88;
-    g.beginPath(); g.arc(cx, cy, R, 0, 6.283); g.stroke();
-    /* 叶片 */
-    for (var i = 0; i < 300; i++) {
-      var a = Math.random() * 6.283;
-      var rr = R + rnd(-36, 36);
-      var px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
-      var k = Math.random();
-      g.fillStyle = k < 0.3 ? '#5fa8e8' : (k < 0.62 ? '#8fd8ff' : (k < 0.85 ? '#3d7bc4' : '#dff4ff'));
-      g.beginPath();
-      g.ellipse(px, py, 16 + Math.random() * 16, 6 + Math.random() * 6, a + 0.9, 0, 6.283);
-      g.fill();
-    }
-    /* 装饰球 */
-    var balls = [-2.2, -1.15, -0.42, 0.42, 1.15, 1.9, 2.62, 3.4];
-    var bcols = ['#9fd8ff', '#ffd98a', '#ff9fc0', '#8fe8ff', '#c0a8ff', '#ffd98a', '#8fd6ff', '#ffb3cc'];
-    for (var b = 0; b < balls.length; b++) {
-      var bx = cx + Math.cos(balls[b]) * R, by = cy + Math.sin(balls[b]) * R;
-      g.fillStyle = bcols[b];
-      g.beginPath(); g.arc(bx, by, 30, 0, 6.283); g.fill();
-      g.fillStyle = 'rgba(255,255,255,.65)';
-      g.beginPath(); g.arc(bx - 9, by - 10, 9, 0, 6.283); g.fill();
-      g.fillStyle = '#e8d49a'; g.fillRect(bx - 3, by - 46, 6, 18);
-    }
-    /* 顶部金色蝴蝶结 */
-    var by2 = cy - R - 58;
-    g.fillStyle = '#e9c36b';
-    g.beginPath(); g.ellipse(cx - 58, by2 - 16, 64, 30, -0.45, 0, 6.283); g.fill();
-    g.beginPath(); g.ellipse(cx + 58, by2 - 16, 64, 30, 0.45, 0, 6.283); g.fill();
-    g.beginPath(); g.arc(cx, by2, 22, 0, 6.283); g.fill();
-    g.beginPath(); g.moveTo(cx - 10, by2 + 6); g.lineTo(cx - 74, by2 + 112); g.lineTo(cx - 40, by2 + 98); g.lineTo(cx - 4, by2 + 18); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(cx + 10, by2 + 6); g.lineTo(cx + 74, by2 + 112); g.lineTo(cx + 40, by2 + 98); g.lineTo(cx + 4, by2 + 18); g.closePath(); g.fill();
-  }
-
-  function genWreath() {
-    var W = 800, H = 800;
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
-    var g = c.getContext('2d');
-    drawWreath(g);
-    var d = g.getImageData(0, 0, W, H).data;
-    WREATH_COUNT = 0;
-    for (var y = 0; y < H; y += 2) {
-      for (var x = 0; x < W; x += 2) {
-        var idx = (y * W + x) * 4;
-        if (d[idx + 3] < 110) continue;
-        var wx = (x / W - 0.5) * 14 + rnd(-0.05, 0.05);
-        var wy = (1 - y / H) * 14 + 1.0 + rnd(-0.05, 0.05);
-        var dim = 0.55 + 0.15 * Math.random();
-        push(wx, wy, rnd(-0.3, 0.3),
-             Math.min(255, (d[idx] * 1.04 + 6) * dim + 16),
-             Math.min(255, (d[idx + 1] * 1.04 + 6) * dim + 16),
-             Math.min(255, (d[idx + 2] * 1.04 + 6) * dim + 16));
-        WREATH_COUNT++;
-      }
     }
   }
 
@@ -945,21 +856,17 @@
       BB_FROM = 0;
       BB_TO = SANTA_COUNT;
     } else if (sceneMode === 2) {
-      genGift(); genStars();
-      BB_FROM = 0;
-      BB_TO = GIFT_COUNT;
-    } else if (sceneMode === 3) {
-      genWreath(); genStars();
-      BB_FROM = 0;
-      BB_TO = WREATH_COUNT;
-    } else if (sceneMode === 4) {
       genSnowman(); genStars();
       BB_FROM = 0;
       BB_TO = SNOWMAN_COUNT;
-    } else {
+    } else if (sceneMode === 3) {
       genStocking(); genStars();
       BB_FROM = 0;
       BB_TO = STOCKING_COUNT;
+    } else {
+      genGift(); genStars();
+      BB_FROM = 0;
+      BB_TO = GIFT_COUNT;
     }
     N = P.length / 6;
     HEART_START = N - HEART_POINTS;
@@ -979,13 +886,7 @@
     bA = new Float32Array(N);
     for (var j = 0; j < N; j++) {
       var ty, dly;
-      if (sceneMode === 2) {
-        if (bbA[j]) {
-          ty = 0; dly = 0.02 + 0.16 * Math.random();
-        } else {
-          ty = 2; dly = 0.55 + Math.random() * 0.35;
-        }
-      } else if (sceneMode === 1) {
+      if (sceneMode === 1) {
         if (bbA[j]) {
           /* 圣诞老人雪橇：从右往左飞入 → 右侧的点先出现 */
           var xn = (X[j] + 11.5) / 23.0;
@@ -994,16 +895,7 @@
         } else {
           ty = 2; dly = 0.55 + Math.random() * 0.35;
         }
-      } else if (sceneMode === 3) {
-        if (bbA[j]) {
-          /* 花环：从顶部开始顺时针扫一圈 */
-          var wa = Math.atan2(X[j], Y[j] - WREATH_CY) / 6.283;
-          if (wa < 0) wa += 1;
-          ty = 0; dly = 0.02 + 0.50 * wa;
-        } else {
-          ty = 2; dly = 0.55 + Math.random() * 0.35;
-        }
-      } else if (sceneMode === 4) {
+      } else if (sceneMode === 2) {
         if (bbA[j]) {
           /* 雪人：从最下面往上一层层堆 */
           var hn = (Y[j] - 0.6) / 13.7;
@@ -1012,7 +904,13 @@
         } else {
           ty = 2; dly = 0.55 + Math.random() * 0.35;
         }
-      } else if (sceneMode === 5) {
+      } else if (sceneMode === 3) {
+        if (bbA[j]) {
+          ty = 0; dly = 0.02 + 0.16 * Math.random();
+        } else {
+          ty = 2; dly = 0.55 + Math.random() * 0.35;
+        }
+      } else if (sceneMode === 4) {
         if (bbA[j]) {
           ty = 0; dly = 0.02 + 0.16 * Math.random();
         } else {
@@ -1274,7 +1172,7 @@
   }
 
   /* 场景切换：粒子重新收拢成新图案 */
-  var SCENE_TOTAL = 6, slideDir = 0;
+  var SCENE_TOTAL = 5, slideDir = 0;
 
   function switchScene(mode, dir) {
     mode = ((mode % SCENE_TOTAL) + SCENE_TOTAL) % SCENE_TOTAL;
@@ -1285,7 +1183,6 @@
     }
     slideDir = dir || 0;
     sceneMode = mode;
-    updatePager();
     disP = 0; idleT = 0;
     swClear();
     document.body.classList.toggle('wish', mode >= 2);
@@ -1299,25 +1196,6 @@
 
   function nextScene(dir) { switchScene(sceneMode + (dir < 0 ? -1 : 1), dir); }
 
-  /* 底部翻页提醒条：箭头可点，圆点表示当前页 */
-  var pgDots = document.getElementById('pgDots');
-  var pgPrev = document.getElementById('pgPrev');
-  var pgNext = document.getElementById('pgNext');
-  function updatePager() {
-    if (!pgDots) return;
-    while (pgDots.children.length !== SCENE_TOTAL) {
-      if (pgDots.children.length > SCENE_TOTAL) { pgDots.removeChild(pgDots.lastChild); continue; }
-      var d = document.createElement('span');
-      d.className = 'pg-dot';
-      pgDots.appendChild(d);
-    }
-    for (var j = 0; j < pgDots.children.length; j++) {
-      pgDots.children[j].className = 'pg-dot' + (j === sceneMode ? ' on' : '');
-    }
-  }
-  if (pgPrev) pgPrev.addEventListener('click', function (e) { e.stopPropagation(); nextScene(-1); });
-  if (pgNext) pgNext.addEventListener('click', function (e) { e.stopPropagation(); nextScene(1); });
-  updatePager();
 
   window.addEventListener('keydown', function (e) {
     if (!started) return;
@@ -1328,9 +1206,8 @@
     else if (e.key === '3') switchScene(2, 1);
     else if (e.key === '4') switchScene(3, 1);
     else if (e.key === '5') switchScene(4, 1);
-    else if (e.key === '6') switchScene(5, 1);
-    else if (e.key === 'ArrowUp') { if (sceneMode === 2) toggleGift(); else burstFireworks(4); }
-    else if (e.key === 'ArrowDown') { if (sceneMode === 2 && giftOpen) closeGift(); }
+    else if (e.key === 'ArrowUp') { if (sceneMode === 4) toggleGift(); else burstFireworks(4); }
+    else if (e.key === 'ArrowDown') { if (sceneMode === 4 && giftOpen) closeGift(); }
   });
 
   /* ---------- 绘制一帧 ---------- */
@@ -1445,24 +1322,20 @@
             x += lag1 * 30;
             y += lag1 * 3.2 + Math.sin(Math.PI * e) * 1.5;
           } else if (sceneMode === 2) {
-            /* 礼盒：从上方落下，落地时有一下轻弹 */
-            var f2 = 1 - e;
-            y += f2 * f2 * 22 - Math.abs(Math.sin(e * Math.PI * 2)) * f2 * 1.4;
-          } else if (sceneMode === 3) {
-            /* 花环：沿圆环扫出来的同时，半径从 0.8 撑到 1 */
-            var k3 = 0.80 + 0.20 * e;
-            x *= k3; y = WREATH_CY + (y - WREATH_CY) * k3;
-          } else if (sceneMode === 4) {
             /* 雪人：自下而上堆起来，弹性放大（easeOutBack） */
             var k4 = 1 + 2.7 * Math.pow(e - 1, 3) + 1.7 * Math.pow(e - 1, 2);
             x *= k4; y = 0.6 + (y - 0.6) * k4;
-          } else if (sceneMode === 5) {
+          } else if (sceneMode === 3) {
             /* 圣诞袜：挂上去后像钟摆一样摆几下 */
             var an = Math.sin((1 - e) * Math.PI * 2.4) * 0.42 * (1 - e);
             var c5 = Math.cos(an), s5 = Math.sin(an);
             var xx5 = x, yy5 = y - STOCK_TOP;
             x = xx5 * c5 - yy5 * s5;
             y = STOCK_TOP + xx5 * s5 + yy5 * c5;
+          } else if (sceneMode === 4) {
+            /* 礼盒：从上方落下，落地时有一下轻弹 */
+            var f2 = 1 - e;
+            y += f2 * f2 * 22 - Math.abs(Math.sin(e * Math.PI * 2)) * f2 * 1.4;
           }
         } else if (ty === 1) {
           /* 地面光环：由中心扩散 */
@@ -1792,7 +1665,7 @@
       }
     }
     if (dragging && dragMoved < 10) {
-      if (sceneMode === 2) {
+      if (sceneMode === 4) {
         toggleGift();
       } else {
         var rect = canvas.getBoundingClientRect();
@@ -2571,6 +2444,7 @@
   }
 
   var poseHold = 0, lastPose = '', poseLock = 0;
+  var lastHandSeenAt = -1e9;
 
   var lastVideoT = -1, lastVideoTs = 0, detectErrs = 0;
 
@@ -2731,6 +2605,12 @@
   var poseNeedRelease = false;
 
   function gestureFeed(lm, ts, cats) {
+    /* 识别到手后自动弹一次手势提示（不常驻，隔一会儿再抬手会再提示） */
+    if (ts - lastHandSeenAt > 1500) {
+      toast('已识别到手 ✌️ 下一页　☝️ 上一页　👍 烟花　🤟 彩蛋');
+    }
+    lastHandSeenAt = ts;
+
     /* ---------- 静态手势：MediaPipe 官方 GestureRecognizer 分类 ---------- */
     var gName = '', gScore = 0;
     if (cats && cats.length) {
@@ -2768,11 +2648,11 @@
         toast('☝️ 食指向上 → 上一页');
       } else if (gName === 'Thumb_Up') {
         poseLock = ts + 700;
-        if (sceneMode === 2) toggleGift();
+        if (sceneMode === 4) toggleGift();
         else { burstFireworks(5); toast('👍 竖大拇指 → 烟花'); }
       } else if (gName === 'ILoveYou') {
         poseLock = ts + 700;
-        if (sceneMode === 2) toggleGift();
+        if (sceneMode === 4) toggleGift();
         else { burstFireworks(4); toast('🤟 我爱你 → 烟花'); }
       } else if (gName === 'heart') {
         poseLock = ts + 1200;
@@ -2815,10 +2695,10 @@
     if (dir === 'left') { nextScene(1); toast('左划 → 下一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
     else if (dir === 'right') { nextScene(-1); toast('右划 → 上一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
     else if (dir === 'up') {
-      if (sceneMode === 2) toggleGift();
+      if (sceneMode === 4) toggleGift();
       else { burstFireworks(5); toast('上划 → 粒子烟花'); }
     } else if (dir === 'down') {
-      if (sceneMode === 2 && giftOpen) closeGift();
+      if (sceneMode === 4 && giftOpen) closeGift();
     }
   }
 
@@ -2939,7 +2819,7 @@
   function openGift() {
     if (giftOpen) return;
     giftOpen = true;
-    sceneMode = 2;
+    sceneMode = 4;
     buildPoints();
     allocBuffers();
     introElapsed = 0.25;
