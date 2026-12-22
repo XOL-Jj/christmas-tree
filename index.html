@@ -136,6 +136,8 @@
   }
   .cam-wrap.on { opacity: .82; }
   .cam-wrap video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .cam-dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #c8f0ff; box-shadow: 0 0 12px rgba(110,215,255,.95); pointer-events: none; opacity: 0; transition: opacity .18s ease, transform .12s ease; will-change: left, top; }
+  .cam-dot.hit { transform: scale(1.8); background: #ffffff; box-shadow: 0 0 22px rgba(255,240,190,.95); }
 
   .gift-panel {
     position: fixed; inset: 0; z-index: 7;
@@ -249,7 +251,7 @@
     <path d="M9.5 6v12M14.5 6v12"/>
   </svg>
 </button></div>
-<div class="cam-wrap" id="camWrap"><video id="camVideo" playsinline muted></video></div>
+<div class="cam-wrap" id="camWrap"><video id="camVideo" playsinline muted></video><i class="cam-dot" id="camDot"></i></div>
 <button class="cam-btn" id="camBtn" type="button" aria-label="开启手势控制" title="手势控制">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2.5" y="6.5" width="13" height="11" rx="2.4"/>
@@ -2103,6 +2105,7 @@
   var camBtn = document.getElementById('camBtn');
   var camWrap = document.getElementById('camWrap');
   var camVideo = document.getElementById('camVideo');
+  var camDot = document.getElementById('camDot');
   var toastEl = document.getElementById('toast');
   var gestureOn = false, handLandmarker = null, camStream = null, camLoop = 0;
   var palmHist = [], lastDetect = 0, swipeLock = 0;
@@ -2217,6 +2220,7 @@
     camBtn.classList.remove('on', 'busy');
     camBtn.setAttribute('aria-pressed', 'false');
     palmHist.length = 0;
+    if (camDot) camDot.style.opacity = '0';
   }
 
   var poseHold = 0, lastPose = '', poseLock = 0;
@@ -2224,14 +2228,16 @@
   function gestureTick(ts) {
     if (!gestureOn) return;
     camLoop = requestAnimationFrame(gestureTick);
-    if (ts - lastDetect < 55) return;
+    if (ts - lastDetect < 38) return;
     lastDetect = ts;
     if (!handLandmarker || camVideo.readyState < 2) return;
 
     var res = null;
     try { res = handLandmarker.detectForVideo(camVideo, ts); } catch (e) { return; }
     if (!res || !res.landmarks || !res.landmarks.length) {
-      palmHist.length = 0; poseHold = 0; lastPose = '';
+      poseHold = 0; lastPose = '';
+      if (camDot) camDot.style.opacity = '0';
+      /* 不清空 palmHist：偶尔丢一帧不该把这一次挥手作废，旧样本会按时间窗自己过期 */
       return;
     }
 
@@ -2267,39 +2273,58 @@
     var px = 1 - sx / idxs.length;      /* 预览是镜像的，取反后与屏幕方向一致 */
     var py = sy / idxs.length;
 
-    palmHist.push({ t: ts, x: px, y: py });
-    while (palmHist.length > 2 && ts - palmHist[0].t > 430) palmHist.shift();
+    /* 预览小窗里显示手掌追踪点，让用户知道摄像头有没有看到手 */
+    if (camDot) {
+      camDot.style.left = (px * 100).toFixed(1) + '%';
+      camDot.style.top = (py * 100).toFixed(1) + '%';
+      camDot.style.opacity = '1';
+    }
 
-    if (ts < swipeLock) return;
-    if (palmHist.length < 3) return;
+    palmHist.push({ t: ts, x: px, y: py });
+    while (palmHist.length > 2 && ts - palmHist[0].t > 420) palmHist.shift();
+
+    /* 冷却期里也持续清空历史：否则挥手后把手收回来的那一下会被当成反向挥手 */
+    if (ts < swipeLock) { palmHist.length = 0; return; }
+    if (palmHist.length < 2) return;          /* 快速挥手可能只有 2 帧 */
     var oldest = palmHist[0];
     var dtw = ts - oldest.t;
-    if (dtw < 70) return;
+    if (dtw < 45) return;
 
     var dx = px - oldest.x;
     var dy = py - oldest.y;
     var ax = dx < 0 ? -dx : dx;
     var ay = dy < 0 ? -dy : dy;
 
-    if (ax < 0.15 && ay < 0.15) return;
+    /* 阈值调低：横向 0.11 / 纵向 0.12（原来都是 0.15） */
+    if (ax < 0.11 && ay < 0.12) return;
+
+    function camHit() {
+      if (!camDot) return;
+      camDot.classList.add('hit');
+      setTimeout(function () { camDot.classList.remove('hit'); }, 200);
+    }
 
     if (ax >= ay) {
+      if (ax < 0.11) return;
       /* 左右：左划下一页，右划上一页 */
-      swipeLock = ts + 850;
+      swipeLock = ts + 650;
       palmHist.length = 0;
+      camHit();
       if (dx < 0) { nextScene(1); toast('左划 → 下一页'); }
       else { nextScene(-1); toast('右划 → 上一页'); }
       spawnBurst(canvas.width * 0.5, canvas.height * 0.5);
     } else if (dy < 0) {
       /* 向上 */
-      swipeLock = ts + 850;
+      swipeLock = ts + 650;
       palmHist.length = 0;
+      camHit();
       if (sceneMode === 2) toggleGift();
       else { burstFireworks(5); toast('上划 → 粒子烟花'); }
     } else if (sceneMode === 2 && giftOpen) {
       /* 向下：收起礼盒 */
-      swipeLock = ts + 850;
+      swipeLock = ts + 650;
       palmHist.length = 0;
+      camHit();
       closeGift();
     }
   }
