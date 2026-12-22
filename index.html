@@ -96,6 +96,22 @@
   .greeting p { margin: 0; font-weight: 400; line-height: 1.16; letter-spacing: .015em; }
   .l1 { font-size: clamp(38px, 5.6vw, 98px); }
 
+  .blessing {
+    position: fixed; left: 50%; bottom: 11vh; z-index: 3;
+    transform: translate(-50%, 8px);
+    width: max-content; max-width: 88vw; text-align: center;
+    font-family: "Kaiti SC", "KaiTi", "STKaiti", "Songti SC", "STSong", serif;
+    font-size: clamp(15px, 1.75vw, 27px); letter-spacing: .16em; line-height: 1.6;
+    color: rgba(255,236,206,.92);
+    text-shadow: 0 0 10px rgba(255,214,150,.35), 0 0 30px rgba(255,190,110,.22);
+    pointer-events: none; opacity: 0;
+    transition: opacity .7s ease, transform .7s ease;
+  }
+  body.entered .blessing { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-aspect-ratio: 1/1) {
+    .blessing { bottom: 16vh; font-size: clamp(14px, 4vw, 20px); letter-spacing: .1em; max-width: 90vw; }
+  }
+
   @keyframes greet {
     from { opacity: 0; transform: translateY(16px); }
     to   { opacity: 1; transform: none; }
@@ -245,6 +261,7 @@
 <div class="greeting">
   <p class="l1">Merry Christmas</p>
 </div>
+<div class="blessing" id="blessing"></div>
 <div class="music-wrap"><button class="music-btn" id="musicBtn" type="button" data-state="idle" aria-label="播放圣诞音乐" title="播放 / 暂停音乐">
   <svg class="ico-play" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M9 18V5.2l10-2v12.4"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="15.6" r="3"/>
@@ -1192,6 +1209,25 @@
   /* 场景切换：粒子重新收拢成新图案 */
   var SCENE_TOTAL = 5, slideDir = 0;
 
+  var BLESSINGS = [
+    '愿这一树的星光，照亮你一整年的愿望。',
+    '愿圣诞老人把快乐装进雪橇，送到你门前。',
+    '愿你这个冬天，有雪、有灯、有喜欢的人。',
+    '愿好运悄悄钻进你的袜子，天天有惊喜。',
+    '愿你想见的人、想做的事，都如礼物般如期而至。'
+  ];
+  var blessingEl = document.getElementById('blessing');
+  var blessTimer = 0;
+  function updateBlessing(mode) {
+    if (!blessingEl) return;
+    blessingEl.style.opacity = '0';
+    clearTimeout(blessTimer);
+    blessTimer = setTimeout(function () {
+      blessingEl.textContent = BLESSINGS[mode] || '';
+      blessingEl.style.opacity = '';
+    }, 260);
+  }
+
   function switchScene(mode, dir) {
     mode = ((mode % SCENE_TOTAL) + SCENE_TOTAL) % SCENE_TOTAL;
     if (mode === sceneMode) return;
@@ -1201,6 +1237,7 @@
     }
     slideDir = dir || 0;
     sceneMode = mode;
+    updateBlessing(mode);
     disP = 0; idleT = 0;
     document.body.classList.toggle('wish', mode >= 2);
     document.body.classList.toggle('scene1', mode === 1);
@@ -1219,6 +1256,7 @@
   }
 
   function nextScene(dir) { switchScene(sceneMode + (dir < 0 ? -1 : 1), dir); }
+  if (blessingEl) blessingEl.textContent = BLESSINGS[0];
 
 
   window.addEventListener('keydown', function (e) {
