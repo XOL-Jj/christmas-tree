@@ -1041,6 +1041,7 @@
     }
     slideDir = dir || 0;
     sceneMode = mode;
+    swClear();
     document.body.classList.toggle('wish', mode === 2);
     document.body.classList.toggle('scene1', mode === 1);
     buildPoints();
@@ -2142,7 +2143,10 @@
     var opts = {
       baseOptions: { modelAssetPath: MP_MODEL, delegate: 'GPU' },
       runningMode: 'VIDEO',
-      numHands: 1
+      numHands: 1,
+      minHandDetectionConfidence: 0.45,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.3
     };
     try {
       return await mpTimeout(HL.createFromOptions(fileset, opts), 20000);
@@ -2180,7 +2184,7 @@
     toast('正在加载手势模型，请稍候…');
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 640, height: 480 },
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
         audio: false
       });
       camVideo.srcObject = camStream;
@@ -2191,6 +2195,7 @@
         handLandmarker = await loadLandmarker();
       }
       gestureOn = true;
+      swReset(); lastVideoT = -1; lastVideoTs = 0; detectErrs = 0;
       camBtn.classList.remove('busy');
       camBtn.classList.add('on');
       camBtn.setAttribute('aria-pressed', 'true');
@@ -2220,28 +2225,143 @@
     camBtn.classList.remove('on', 'busy');
     camBtn.setAttribute('aria-pressed', 'false');
     palmHist.length = 0;
+    swReset();
     if (camDot) camDot.style.opacity = '0';
   }
 
   var poseHold = 0, lastPose = '', poseLock = 0;
 
+  var lastVideoT = -1, lastVideoTs = 0, detectErrs = 0;
+
   function gestureTick(ts) {
     if (!gestureOn) return;
     camLoop = requestAnimationFrame(gestureTick);
-    if (ts - lastDetect < 38) return;
-    lastDetect = ts;
+    if (document.hidden) return;
+    if (ts - lastDetect < 30) return;
     if (!handLandmarker || camVideo.readyState < 2) return;
+    if (camVideo.currentTime === lastVideoT) return;    /* 同一帧不重复推理 */
+    lastDetect = ts;
+    lastVideoT = camVideo.currentTime;
+    var tsSafe = Math.max(ts, lastVideoTs + 1);         /* detectForVideo 要求时间戳严格递增 */
+    lastVideoTs = tsSafe;
 
     var res = null;
-    try { res = handLandmarker.detectForVideo(camVideo, ts); } catch (e) { return; }
+    try { res = handLandmarker.detectForVideo(camVideo, tsSafe); }
+    catch (e) {
+      detectErrs++;
+      if (detectErrs > 5) { stopGesture(); toast('手势识别中断，请再点一下摄像机重开'); }
+      return;
+    }
+    detectErrs = 0;
+
     if (!res || !res.landmarks || !res.landmarks.length) {
       poseHold = 0; lastPose = '';
       if (camDot) camDot.style.opacity = '0';
-      /* 不清空 palmHist：偶尔丢一帧不该把这一次挥手作废，旧样本会按时间窗自己过期 */
+      /* 轨迹不在这里清：swPush 内部按 LOST_MS(420ms) 宽限处理短暂丢手 */
       return;
     }
 
     gestureFeed(res.landmarks[0], ts);
+  }
+
+  /* ---------- 滑动识别器 ----------
+     思路参考 GitHub：kristiangjestad/mattepilsindex (apps/web/.../lib/swipe.ts)，
+     以及 shekkawai/webhud 的 PalmSwipeDetector。
+     要点：以"手掌尺度（腕 0 → 中指根 9）"做自适应阈值（远近都灵敏）；
+     手要静止 150ms 后才开始计一次挥动（避免刚入画就误触）；
+     过滤单帧跳变；挥完锁住反方向直到手回去并停稳（避免收手被当反向挥）；
+     丢手 420ms 内保留轨迹（快速挥动会拖影）。 */
+  var SW_OPP = { left: 'right', right: 'left', up: 'down', down: 'up' };
+  var SW_WINDOW = 400, SW_PALMS = 1.15, SW_MIN_DIST = 0.10, SW_MAX_DIST = 0.30;
+  var SW_AXIS = 1.6, SW_JUMP = 0.8, SW_REFRACT = 260, SW_LOCK_MS = 2400;
+  var SW_STILL_FRAC = 0.2, SW_MIN_STILL = 0.025, SW_STILL_MS = 150, SW_LOST_MS = 420;
+  var sw = { samples: [], lastSeen: -1e9, settled: false, scale: 0, quietUntil: -1e9, lock: null };
+
+  function swReset() {
+    sw.samples = []; sw.lastSeen = -1e9; sw.settled = false; sw.scale = 0;
+    sw.quietUntil = -1e9; sw.lock = null;
+  }
+  /* 切场景只忘掉"正在进行的这一次移动"，不放开反向锁和不应期 */
+  function swClear() { sw.samples = sw.samples.slice(-1); }
+
+  function swStill(t, tol) {
+    var recent = [];
+    for (var i = sw.samples.length - 1; i >= 0; i--) {
+      if (t - sw.samples[i].t <= SW_STILL_MS) recent.push(sw.samples[i]);
+      else break;
+    }
+    if (recent.length < 2) return false;
+    if (t - recent[recent.length - 1].t < SW_STILL_MS * 0.6) return false;
+    var xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9;
+    for (var j = 0; j < recent.length; j++) {
+      var r = recent[j];
+      if (r.x < xmin) xmin = r.x; if (r.x > xmax) xmax = r.x;
+      if (r.y < ymin) ymin = r.y; if (r.y > ymax) ymax = r.y;
+    }
+    return (xmax - xmin) < tol && (ymax - ymin) < tol;
+  }
+
+  function swDetect(ts, dist) {
+    var s = sw.samples;
+    if (s.length < 3) return null;
+    var p = s[s.length - 1];
+    for (var i = 0; i < s.length - 2; i++) {
+      var from = s[i];
+      if (from.t < sw.quietUntil) continue;
+      var dx = p.x - from.x, dy = p.y - from.y;
+      var ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+      var dir = null;
+      if (ax >= dist && ax >= SW_AXIS * ay) dir = dx > 0 ? 'right' : 'left';
+      else if (ay >= dist && ay >= SW_AXIS * ax) dir = dy > 0 ? 'down' : 'up';
+      if (!dir) continue;
+      if (sw.lock && dir === sw.lock.dir) continue;
+      /* 单帧跳变过滤：相邻两帧之间的位移不能占到整段位移的 80% 以上（排除噪声跳点） */
+      var step = 0;
+      for (var j = i + 1; j < s.length; j++) {
+        if (s[j].t - s[j - 1].t > 55) continue;
+        var d = Math.hypot(s[j].x - s[j - 1].x, s[j].y - s[j - 1].y);
+        if (d > step) step = d;
+      }
+      if (step > SW_JUMP * Math.hypot(dx, dy)) continue;
+      return { dir: dir, from: from };
+    }
+    return null;
+  }
+
+  function swPush(px, py, scale, ts) {
+    if (ts - sw.lastSeen > SW_LOST_MS) { sw.samples = []; sw.settled = false; sw.scale = 0; }
+    sw.lastSeen = ts;
+
+    if (scale > 0) sw.scale = sw.scale === 0 ? scale : sw.scale + (scale - sw.scale) * 0.15;
+
+    sw.samples.push({ x: px, y: py, t: ts });
+    while (sw.samples.length > 1 && ts - sw.samples[0].t > SW_WINDOW) sw.samples.shift();
+
+    var dist = sw.scale > 0 ? Math.max(SW_MIN_DIST, Math.min(SW_MAX_DIST, SW_PALMS * sw.scale)) : 0.16;
+    var still = swStill(ts, Math.max(SW_MIN_STILL, dist * SW_STILL_FRAC));
+
+    if (!sw.settled) { sw.settled = still; return null; }
+
+    if (sw.lock) {
+      if (ts > sw.lock.until) sw.lock = null;
+      else if (still) {
+        var lk = sw.lock;
+        var vx = lk.ex - lk.ox, vy = lk.ey - lk.oy;
+        if ((px - lk.ox) * vx + (py - lk.oy) * vy <= 0.5 * (vx * vx + vy * vy)) {
+          sw.lock = null;
+          sw.samples = [sw.samples[sw.samples.length - 1]];
+        }
+      }
+    }
+    if (ts < sw.quietUntil) return null;
+
+    var hit = swDetect(ts, dist);
+    if (!hit) return null;
+
+    sw.lock = { dir: SW_OPP[hit.dir], ox: hit.from.x, oy: hit.from.y, ex: px, ey: py, until: ts + SW_LOCK_MS };
+    sw.quietUntil = ts + SW_REFRACT;
+    sw.samples = [];
+    return hit.dir;
   }
 
   /* 把一帧手部关键点喂给识别器（方向判定与具体手势解耦，便于测试） */
@@ -2267,65 +2387,36 @@
       return;
     }
 
-    /* ---------- 滑动：不限手势形态，直接看手掌中心的位移 ---------- */
+    /* ---------- 手掌中心 / 手掌尺度 / 追踪点 ---------- */
     var idxs = [0, 5, 9, 13, 17], sx = 0, sy = 0;
     for (var i = 0; i < idxs.length; i++) { sx += lm[idxs[i]].x; sy += lm[idxs[i]].y; }
-    var px = 1 - sx / idxs.length;      /* 预览是镜像的，取反后与屏幕方向一致 */
-    var py = sy / idxs.length;
+    var aspect = (camVideo.videoHeight && camVideo.videoWidth) ? camVideo.videoHeight / camVideo.videoWidth : 0.75;
+    var px = 1 - sx / idxs.length;              /* 预览是镜像的，取反后与屏幕方向一致 */
+    var pyRaw = sy / idxs.length;               /* 0..1（y 方向） */
+    var py = pyRaw * aspect;                    /* 换成和 x 同单位（画面宽度），供滑动判定 */
+    var hs = Math.hypot(lm[0].x - lm[9].x, (lm[0].y - lm[9].y) * aspect);   /* 腕→中指根：手掌尺度 */
 
-    /* 预览小窗里显示手掌追踪点，让用户知道摄像头有没有看到手 */
     if (camDot) {
       camDot.style.left = (px * 100).toFixed(1) + '%';
-      camDot.style.top = (py * 100).toFixed(1) + '%';
+      camDot.style.top = (pyRaw * 100).toFixed(1) + '%';
       camDot.style.opacity = '1';
     }
 
-    palmHist.push({ t: ts, x: px, y: py });
-    while (palmHist.length > 2 && ts - palmHist[0].t > 420) palmHist.shift();
+    var dir = swPush(px, py, hs, ts);
+    if (!dir) return;
 
-    /* 冷却期里也持续清空历史：否则挥手后把手收回来的那一下会被当成反向挥手 */
-    if (ts < swipeLock) { palmHist.length = 0; return; }
-    if (palmHist.length < 2) return;          /* 快速挥手可能只有 2 帧 */
-    var oldest = palmHist[0];
-    var dtw = ts - oldest.t;
-    if (dtw < 45) return;
-
-    var dx = px - oldest.x;
-    var dy = py - oldest.y;
-    var ax = dx < 0 ? -dx : dx;
-    var ay = dy < 0 ? -dy : dy;
-
-    /* 阈值调低：横向 0.11 / 纵向 0.12（原来都是 0.15） */
-    if (ax < 0.11 && ay < 0.12) return;
-
-    function camHit() {
-      if (!camDot) return;
+    if (camDot) {
       camDot.classList.add('hit');
       setTimeout(function () { camDot.classList.remove('hit'); }, 200);
     }
 
-    if (ax >= ay) {
-      if (ax < 0.11) return;
-      /* 左右：左划下一页，右划上一页 */
-      swipeLock = ts + 650;
-      palmHist.length = 0;
-      camHit();
-      if (dx < 0) { nextScene(1); toast('左划 → 下一页'); }
-      else { nextScene(-1); toast('右划 → 上一页'); }
-      spawnBurst(canvas.width * 0.5, canvas.height * 0.5);
-    } else if (dy < 0) {
-      /* 向上 */
-      swipeLock = ts + 650;
-      palmHist.length = 0;
-      camHit();
+    if (dir === 'left') { nextScene(1); toast('左划 → 下一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
+    else if (dir === 'right') { nextScene(-1); toast('右划 → 上一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
+    else if (dir === 'up') {
       if (sceneMode === 2) toggleGift();
       else { burstFireworks(5); toast('上划 → 粒子烟花'); }
-    } else if (sceneMode === 2 && giftOpen) {
-      /* 向下：收起礼盒 */
-      swipeLock = ts + 650;
-      palmHist.length = 0;
-      camHit();
-      closeGift();
+    } else if (dir === 'down') {
+      if (sceneMode === 2 && giftOpen) closeGift();
     }
   }
 
