@@ -1109,30 +1109,46 @@
 
   var fxFlash = 0;
 
+  /* 烟花配色（每朵随机取一个主色） */
+  var FW_COLORS = [
+    [255, 196, 96],    /* 金 */
+    [255, 104, 160],   /* 玫红 */
+    [96, 214, 255],    /* 青蓝 */
+    [178, 140, 255],   /* 紫罗兰 */
+    [120, 250, 170],   /* 薄荷绿 */
+    [255, 110, 96]     /* 红 */
+  ];
+
   function spawnFirework(x, y, n) {
     n = n || 90;
+    var col = FW_COLORS[(Math.random() * FW_COLORS.length) | 0];
     for (var i = 0; i < n; i++) {
       var ang = Math.random() * TAU;
-      var sp = 30 + Math.random() * 330;
+      var sp = 40 + Math.random() * 380;
       bursts.push({
         x: x, y: y,
         vx: Math.cos(ang) * sp,
         vy: Math.sin(ang) * sp - 18,
-        life: 0.9 + Math.random() * 1.3,
+        life: 1.0 + Math.random() * 1.4,
         age: 0,
-        r: 0.8 + Math.random() * 2.2
+        r: 0.9 + Math.random() * 2.2,
+        cr: col[0], cg: col[1], cb: col[2],
+        fw: 1
       });
     }
   }
 
   function spawnBurst(x, y) {
+    var col = FW_COLORS[(Math.random() * FW_COLORS.length) | 0];
     for (var i = 0; i < 30; i++) {
       var ang = Math.random() * TAU, sp = 50 + Math.random() * 230;
       bursts.push({
         x: x, y: y,
         vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
         life: 0.65 + Math.random() * 0.7, age: 0,
-        r: 0.8 + Math.random() * 1.7
+        r: 0.8 + Math.random() * 1.7,
+        cr: col[0], cg: col[1], cb: col[2],
+        fw: 0
       });
     }
   }
@@ -1195,7 +1211,7 @@
     /* 到了礼盒页（最后一页）→ 提示怎么打开 */
     if (mode === 4) {
       setTimeout(function () {
-        if (sceneMode === 4 && !giftOpen) toast('礼盒页 · 上滑 / 点画面 / 按 ↑，或比 👍 / 🤟 打开礼盒');
+        if (sceneMode === 4 && !giftOpen) toast('礼盒页 · 上滑 / 点画面 / 按 ↑，或比 👍 竖大拇指 打开礼盒');
       }, 1500);
     }
   }
@@ -1562,16 +1578,34 @@
 
     /* 5e. 点击爆散 */
     if (bursts.length) {
-      ctx.fillStyle = 'rgba(255,240,250,1)';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       for (i2 = 0; i2 < bursts.length; i2++) {
         var bp = bursts[i2];
         var bk = 1 - bp.age / bp.life;
-        ctx.globalAlpha = bk * bk * 0.95;
+        if (bk <= 0) continue;
+        var bcr = bp.cr || 255, bcg = bp.cg || 240, bcb = bp.cb || 250;
+        var bfade = bk * bk;
+        /* 拖尾（按速度反方向一小段） */
+        ctx.strokeStyle = 'rgba(' + bcr + ',' + bcg + ',' + bcb + ',' + (bfade * 0.5).toFixed(3) + ')';
+        ctx.lineWidth = Math.max(0.7, bp.r * 0.85);
         ctx.beginPath();
-        ctx.arc(bp.x, bp.y, bp.r * (0.5 + bk), 0, TAU);
+        ctx.moveTo(bp.x, bp.y);
+        ctx.lineTo(bp.x - bp.vx * 0.032, bp.y - bp.vy * 0.032);
+        ctx.stroke();
+        /* 外圈柔光 */
+        ctx.fillStyle = 'rgba(' + bcr + ',' + bcg + ',' + bcb + ',' + (bfade * 0.26).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, bp.r * (1.7 + bk * 1.6), 0, TAU);
+        ctx.fill();
+        /* 彩色亮核（向白色提一点） */
+        var bwr = Math.min(255, bcr + 55), bwg = Math.min(255, bcg + 55), bwb = Math.min(255, bcb + 55);
+        ctx.fillStyle = 'rgba(' + bwr + ',' + bwg + ',' + bwb + ',' + (bfade * 0.95).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, bp.r * (0.45 + bk * 0.7), 0, TAU);
         ctx.fill();
       }
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     /* 5f. 流星 */
@@ -2419,7 +2453,7 @@
       camBtn.classList.remove('busy');
       camBtn.classList.add('on');
       camBtn.setAttribute('aria-pressed', 'true');
-      toast('手势已开启 · ✌️下一页　☝️上一页　👍烟花　🤟彩蛋');
+      toast('手势已开启 · ✌️下一页　☝️上一页　👍烟花');
       camLoop = requestAnimationFrame(gestureTick);
     } catch (err) {
       camBtn.classList.remove('busy');
@@ -2486,16 +2520,15 @@
   /* 把一帧手部关键点喂给识别器（方向判定与具体手势解耦，便于测试） */
   var poseNeedRelease = false;
 
-  var GESTURE_HINT = '✌️ 下一页　☝️ 上一页　👍 烟花　🤟 彩蛋';
+  var GESTURE_HINT = '✌️ 下一页　☝️ 上一页　👍 烟花';
   var lastActionAt = 0;
 
   function gestureFeed(lm, ts, cats) {
-    /* 识别到手时提示一次；手一直在但长时间没动作，再提示一次（都不常驻） */
+    /* 手一直在画面里但长时间没动作 → 提示一次（不常驻）；入画时不提示 */
     var gap = ts - lastHandSeenAt;
     lastHandSeenAt = ts;
     if (gap > 1500) {
-      lastActionAt = ts;
-      toast('已识别到手 · ' + GESTURE_HINT);
+      lastActionAt = ts;   /* 手刚入画：静默重置空闲计时，不弹提示 */
     } else if (ts - lastActionAt > 8000) {
       lastActionAt = ts;
       toast('好久没动作啦，比个手势试试 · ' + GESTURE_HINT);
@@ -2531,10 +2564,6 @@
         poseLock = ts + 700;
         if (sceneMode === 4) toggleGift();
         else { burstFireworks(5); toast('👍 竖大拇指 → 烟花'); }
-      } else if (gName === 'ILoveYou') {
-        poseLock = ts + 700;
-        if (sceneMode === 4) toggleGift();
-        else { burstFireworks(4); toast('🤟 我爱你 → 烟花'); }
       } else {
         poseLock = ts + 300;
       }
