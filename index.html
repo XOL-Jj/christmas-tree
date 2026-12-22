@@ -2115,10 +2115,55 @@
     toastEl._t = setTimeout(function () { toastEl.classList.remove('show'); }, 2400);
   }
 
-  async function loadVision() {
-    if (window.__mpVision) return window.__mpVision;
-    window.__mpVision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-    return window.__mpVision;
+  /* MediaPipe 模型包的 CDN 镜像：jsDelivr 主站在部分网络会断，几个镜像并行加载，谁先成功用谁 */
+  var MP_VERSION = '0.10.14';
+  var MP_BASES = [
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION,
+    'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION,
+    'https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION,
+    'https://unpkg.com/@mediapipe/tasks-vision@' + MP_VERSION
+  ];
+  var MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+  function mpTimeout(p, ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(new Error('timeout')); }, ms);
+      p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+
+  async function mpInitFrom(base) {
+    var mod = await mpTimeout(import(base + '/vision_bundle.mjs'), 9000);
+    var FS = mod.FilesetResolver, HL = mod.HandLandmarker;
+    var fileset = await mpTimeout(FS.forVisionTasks(base + '/wasm'), 12000);
+    var opts = {
+      baseOptions: { modelAssetPath: MP_MODEL, delegate: 'GPU' },
+      runningMode: 'VIDEO',
+      numHands: 1
+    };
+    try {
+      return await mpTimeout(HL.createFromOptions(fileset, opts), 20000);
+    } catch (e) {
+      opts.baseOptions.delegate = 'CPU';
+      return await mpTimeout(HL.createFromOptions(fileset, opts), 30000);
+    }
+  }
+
+  function loadLandmarker() {
+    return new Promise(function (resolve, reject) {
+      var left = MP_BASES.length, settled = false, lastErr = null;
+      MP_BASES.forEach(function (base) {
+        mpInitFrom(base).then(function (lm) {
+          if (settled) { try { lm.close(); } catch (e) {} return; }
+          settled = true;
+          resolve(lm);
+        }, function (e) {
+          lastErr = e;
+          left--;
+          if (!settled && left === 0) reject(lastErr || new Error('cdn unavailable'));
+        });
+      });
+    });
   }
 
   async function startGesture() {
@@ -2138,20 +2183,7 @@
       camWrap.classList.add('on');
 
       if (!handLandmarker) {
-        var vision;
-        try { vision = await loadVision(); }
-        catch (e1) { vision = await loadVision(); }
-        var FilesetResolver = vision.FilesetResolver;
-        var HL = vision.HandLandmarker;
-        var fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-        handLandmarker = await HL.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-            delegate: 'GPU'
-          },
-          runningMode: 'VIDEO',
-          numHands: 1
-        });
+        handLandmarker = await loadLandmarker();
       }
       gestureOn = true;
       camBtn.classList.remove('busy');
