@@ -175,6 +175,25 @@
   .gift-close { border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); color: rgba(235,240,255,.8); }
   @media (max-width: 520px) { .gift-grid { gap: 10px; } .gift-inner { padding: 16px 10px; } .gift-sub { margin-bottom: 18px; } .gift-code-view { padding: 30px 14px 54px; } .gift-x { top: 12px; right: 12px; width: 38px; height: 38px; } }
 
+  .pager {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 4; display: flex; align-items: center; gap: 12px;
+    padding: 7px 13px; border-radius: 999px;
+    background: rgba(8,10,22,.45); border: 1px solid rgba(255,255,255,.14);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    opacity: 0; pointer-events: none; transition: opacity .6s ease;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  body.entered .pager { opacity: .92; pointer-events: auto; }
+  .pg-btn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; flex: 0 0 auto; }
+  .pg-btn:hover { background: rgba(255,255,255,.18); }
+  .pg-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .pg-dots { display: flex; gap: 6px; align-items: center; }
+  .pg-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.28); transition: all .25s ease; }
+  .pg-dot.on { background: #ffe6b0; box-shadow: 0 0 8px rgba(255,214,150,.8); width: 16px; border-radius: 3px; }
+  .pg-hint { font-size: 11px; letter-spacing: .03em; color: rgba(230,238,255,.62); white-space: nowrap; }
+  @media (max-aspect-ratio: 1/1) { .pg-hint { font-size: 9.5px; } .pager { gap: 8px; padding: 6px 9px; } }
+
   .toast {
     position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 12px);
     z-index: 9; padding: 10px 20px; border-radius: 999px;
@@ -280,6 +299,14 @@
     </div>
   </div>
   <input id="giftFile" type="file" accept="image/*" multiple hidden>
+</div>
+<div class="pager" id="pager">
+  <button class="pg-btn" id="pgPrev" type="button" aria-label="上一页">‹</button>
+  <div class="pg-mid">
+    <div class="pg-dots" id="pgDots"></div>
+    <div class="pg-hint" id="pgHint">点 ‹ › 或左右滑动 / 键盘 ← → · 手势：✌️ 下一页　☝️ 上一页</div>
+  </div>
+  <button class="pg-btn" id="pgNext" type="button" aria-label="下一页">›</button>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -1258,6 +1285,7 @@
     }
     slideDir = dir || 0;
     sceneMode = mode;
+    updatePager();
     disP = 0; idleT = 0;
     swClear();
     document.body.classList.toggle('wish', mode >= 2);
@@ -1270,6 +1298,26 @@
   }
 
   function nextScene(dir) { switchScene(sceneMode + (dir < 0 ? -1 : 1), dir); }
+
+  /* 底部翻页提醒条：箭头可点，圆点表示当前页 */
+  var pgDots = document.getElementById('pgDots');
+  var pgPrev = document.getElementById('pgPrev');
+  var pgNext = document.getElementById('pgNext');
+  function updatePager() {
+    if (!pgDots) return;
+    while (pgDots.children.length !== SCENE_TOTAL) {
+      if (pgDots.children.length > SCENE_TOTAL) { pgDots.removeChild(pgDots.lastChild); continue; }
+      var d = document.createElement('span');
+      d.className = 'pg-dot';
+      pgDots.appendChild(d);
+    }
+    for (var j = 0; j < pgDots.children.length; j++) {
+      pgDots.children[j].className = 'pg-dot' + (j === sceneMode ? ' on' : '');
+    }
+  }
+  if (pgPrev) pgPrev.addEventListener('click', function (e) { e.stopPropagation(); nextScene(-1); });
+  if (pgNext) pgNext.addEventListener('click', function (e) { e.stopPropagation(); nextScene(1); });
+  updatePager();
 
   window.addEventListener('keydown', function (e) {
     if (!started) return;
@@ -1718,8 +1766,10 @@
     camTY = (e.clientY / window.innerHeight - 0.5) * 2;
   });
 
+  var pdT = 0, pdX = 0, pdY = 0, pdTouch = false;
   canvas.addEventListener('pointerdown', function (e) {
     dragging = true; dragX = e.clientX; dragVel = 0; dragMoved = 0;
+    pdT = performance.now(); pdX = e.clientX; pdY = e.clientY; pdTouch = (e.pointerType === 'touch');
     canvas.style.cursor = 'grabbing';
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   });
@@ -1732,6 +1782,15 @@
     dragVel = dx * 0.0006;
   });
   canvas.addEventListener('pointerup', function (e) {
+    /* 手机上左右滑一下 → 翻页 */
+    if (pdTouch && performance.now() - pdT < 450) {
+      var tdx = e.clientX - pdX, tdy = e.clientY - pdY;
+      if (Math.abs(tdx) > 56 && Math.abs(tdx) > Math.abs(tdy) * 1.4) {
+        endDrag();
+        nextScene(tdx < 0 ? 1 : -1);
+        return;
+      }
+    }
     if (dragging && dragMoved < 10) {
       if (sceneMode === 2) {
         toggleGift();
@@ -2481,7 +2540,7 @@
       camBtn.classList.remove('busy');
       camBtn.classList.add('on');
       camBtn.setAttribute('aria-pressed', 'true');
-      toast('手势已开启：✋下一页 ✊上一页 ✌️烟花 👍礼盒（也可挥手）');
+      toast('手势：✌️下一页 ☝️上一页 👍烟花 🤟彩蛋（也可挥手或用下方箭头）');
       camLoop = requestAnimationFrame(gestureTick);
     } catch (err) {
       camBtn.classList.remove('busy');
@@ -2698,23 +2757,23 @@
       poseHold = 0;
       poseNeedRelease = true;      /* 必须放手 / 换手势后才能再触发，避免一直比着就狂翻页 */
 
-      if (gName === 'Open_Palm') {
-        poseLock = ts + 500;
+      if (gName === 'Victory') {
+        poseLock = ts + 400;
         nextScene(1);
-        toast('✋ 张开手掌 → 下一页');
+        toast('✌️ 剪刀手 → 下一页');
         spawnBurst(canvas.width * 0.5, canvas.height * 0.5);
-      } else if (gName === 'Closed_Fist') {
-        poseLock = ts + 500;
+      } else if (gName === 'Pointing_Up') {
+        poseLock = ts + 400;
         nextScene(-1);
-        toast('✊ 握拳 → 上一页');
-      } else if (gName === 'Victory') {
-        poseLock = ts + 800;
-        if (sceneMode === 2) toggleGift();
-        else { burstFireworks(5); toast('✌️ 剪刀手 → 烟花'); }
+        toast('☝️ 食指向上 → 上一页');
       } else if (gName === 'Thumb_Up') {
-        poseLock = ts + 800;
+        poseLock = ts + 700;
         if (sceneMode === 2) toggleGift();
-        else { burstFireworks(4); toast('👍 竖大拇指 → 烟花'); }
+        else { burstFireworks(5); toast('👍 竖大拇指 → 烟花'); }
+      } else if (gName === 'ILoveYou') {
+        poseLock = ts + 700;
+        if (sceneMode === 2) toggleGift();
+        else { burstFireworks(4); toast('🤟 我爱你 → 烟花'); }
       } else if (gName === 'heart') {
         poseLock = ts + 1200;
         burstFireworks(4);
