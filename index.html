@@ -2558,10 +2558,24 @@
   }
 
   /* 把一帧手部关键点喂给识别器（方向判定与具体手势解耦，便于测试） */
-  var poseNeedRelease = false;
+  var poseNeedRelease = false, poseMiss = 0;
 
   var GESTURE_HINT = '✌️ 下一页　☝️ 上一页　👍 烟花';
   var lastActionAt = 0;
+
+  /* 关键点几何兜底：官方分类器常把清楚的手势判成 None，这里用 21 个关键点直接量手指伸/屈 */
+  function geoGesture(lm) {
+    var asp = (camVideo.videoWidth && camVideo.videoHeight) ? camVideo.videoHeight / camVideo.videoWidth : 0.75;
+    var d = function (a, b) { return Math.hypot(lm[a].x - lm[b].x, (lm[a].y - lm[b].y) * asp); };
+    var rI = d(8, 0) / (d(6, 0) || 1e-6), rM = d(12, 0) / (d(10, 0) || 1e-6);
+    var rR = d(16, 0) / (d(14, 0) || 1e-6), rP = d(20, 0) / (d(18, 0) || 1e-6);
+    var eI = rI > 1.18, eM = rM > 1.18;
+    var fI = rI < 1.0, fM = rM < 1.0, fR = rR < 1.0, fP = rP < 1.0;
+    if (eI && eM && fR && fP) return 'Victory';
+    if (eI && fM && fR && fP) return 'Pointing_Up';
+    if (fI && fM && fR && fP && lm[4].y < lm[3].y && lm[4].y < lm[2].y && d(4, 0) > (d(0, 9) || 1e-6) * 1.25) return 'Thumb_Up';
+    return '';
+  }
 
   function gestureFeed(lm, ts, cats) {
     /* 手一直在画面里但长时间没动作 → 提示一次（不常驻）；入画时不提示 */
@@ -2581,10 +2595,19 @@
         if (cats[ci].score > gScore) { gScore = cats[ci].score; gName = cats[ci].categoryName || ''; }
       }
     }
-    if (gScore < 0.55 || gName === 'None') { gName = ''; }
+    if (gScore < 0.5 || gName === 'None') gName = '';
+    /* 官方分类器经常把清楚的手势判成 None → 这时用关键点几何规则兜底；
+       其它官方手势（Open_Palm / Closed_Fist 等）仍当作无动作，不兜底 */
+    if (!gName) gName = geoGesture(lm);
 
-    if (gName !== lastPose) { lastPose = gName; poseHold = gName ? 1 : 0; poseNeedRelease = false; }
-    else if (gName && !poseNeedRelease) poseHold++;
+    if (gName) {
+      poseMiss = 0;
+      if (gName !== lastPose) { lastPose = gName; poseHold = 1; poseNeedRelease = false; }
+      else if (!poseNeedRelease) poseHold++;
+    } else {
+      poseMiss++;
+      if (poseMiss >= 2) { lastPose = ''; poseHold = 0; poseNeedRelease = false; }   /* 偶尔一帧判空不算放手 */
+    }
 
     if (gName && !poseNeedRelease && poseHold >= 3 && ts > poseLock) {
       poseHold = 0;
