@@ -2405,7 +2405,7 @@
     'https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION,
     'https://unpkg.com/@mediapipe/tasks-vision@' + MP_VERSION
   ];
-  var MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  var MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 
   function mpTimeout(p, ms) {
     return new Promise(function (res, rej) {
@@ -2415,9 +2415,9 @@
   }
 
   async function mpInitFrom(base) {
-    var mod = await mpTimeout(import(base + '/vision_bundle.mjs'), 9000);
-    var FS = mod.FilesetResolver, HL = mod.HandLandmarker;
-    var fileset = await mpTimeout(FS.forVisionTasks(base + '/wasm'), 12000);
+    var mod = await mpTimeout(import(base + '/vision_bundle.mjs'), 15000);
+    var FS = mod.FilesetResolver, GR = mod.GestureRecognizer;
+    var fileset = await mpTimeout(FS.forVisionTasks(base + '/wasm'), 20000);
     var opts = {
       baseOptions: { modelAssetPath: MP_MODEL, delegate: 'GPU' },
       runningMode: 'VIDEO',
@@ -2427,27 +2427,31 @@
       minTrackingConfidence: 0.3
     };
     try {
-      return await mpTimeout(HL.createFromOptions(fileset, opts), 20000);
+      return await mpTimeout(GR.createFromOptions(fileset, opts), 180000);
     } catch (e) {
       opts.baseOptions.delegate = 'CPU';
-      return await mpTimeout(HL.createFromOptions(fileset, opts), 30000);
+      return await mpTimeout(GR.createFromOptions(fileset, opts), 180000);
     }
   }
 
+  function probeBase(base) {
+    return mpTimeout(fetch(base + '/vision_bundle.mjs', { method: 'HEAD' }), 5000)
+      .then(function (r) { return r && r.ok ? base : null; }, function () { return null; });
+  }
+
   function loadLandmarker() {
-    return new Promise(function (resolve, reject) {
-      var left = MP_BASES.length, settled = false, lastErr = null;
-      MP_BASES.forEach(function (base) {
-        mpInitFrom(base).then(function (lm) {
-          if (settled) { try { lm.close(); } catch (e) {} return; }
-          settled = true;
-          resolve(lm);
-        }, function (e) {
-          lastErr = e;
-          left--;
-          if (!settled && left === 0) reject(lastErr || new Error('cdn unavailable'));
-        });
-      });
+    /* 先并行 HEAD 探活（很小），再按顺序用某个可用 CDN 完整加载：
+       避免 4 个 CDN 同时下 2MB wasm + 8MB 模型把带宽挤爆（慢网下曾超时失败） */
+    return Promise.all(MP_BASES.map(probeBase)).then(function (oks) {
+      var cands = oks.filter(Boolean);
+      if (!cands.length) cands = MP_BASES.slice();
+      var k = 0;
+      function next() {
+        if (k >= cands.length) return Promise.reject(new Error('cdn unavailable'));
+        var base = cands[k++];
+        return mpInitFrom(base).catch(next);
+      }
+      return next();
     });
   }
 
@@ -2477,7 +2481,7 @@
       camBtn.classList.remove('busy');
       camBtn.classList.add('on');
       camBtn.setAttribute('aria-pressed', 'true');
-      toast('手势已开启：手掌左右挥动换页，向上挥手放烟花');
+      toast('手势已开启：✋下一页 ✊上一页 ✌️烟花 👍礼盒（也可挥手）');
       camLoop = requestAnimationFrame(gestureTick);
     } catch (err) {
       camBtn.classList.remove('busy');
@@ -2524,7 +2528,7 @@
     lastVideoTs = tsSafe;
 
     var res = null;
-    try { res = handLandmarker.detectForVideo(camVideo, tsSafe); }
+    try { res = handLandmarker.recognizeForVideo(camVideo, tsSafe); }
     catch (e) {
       detectErrs++;
       if (detectErrs > 5) { stopGesture(); toast('手势识别中断，请再点一下摄像机重开'); }
@@ -2539,7 +2543,8 @@
       return;
     }
 
-    gestureFeed(res.landmarks[0], ts);
+    var gcats = (res.gestures && res.gestures.length) ? res.gestures[0] : null;
+    gestureFeed(res.landmarks[0], ts, gcats);
   }
 
   /* ---------- 滑动识别器 ----------
@@ -2664,8 +2669,19 @@
   }
 
   /* 把一帧手部关键点喂给识别器（方向判定与具体手势解耦，便于测试） */
-  function gestureFeed(lm, ts) {
-    /* ---------- 比心（静态手势彩蛋） ---------- */
+  var poseNeedRelease = false;
+
+  function gestureFeed(lm, ts, cats) {
+    /* ---------- 静态手势：MediaPipe 官方 GestureRecognizer 分类 ---------- */
+    var gName = '', gScore = 0;
+    if (cats && cats.length) {
+      for (var ci = 0; ci < cats.length; ci++) {
+        if (cats[ci].score > gScore) { gScore = cats[ci].score; gName = cats[ci].categoryName || ''; }
+      }
+    }
+    if (gScore < 0.55 || gName === 'None') { gName = ''; }
+
+    /* 比心彩蛋：官方分类里没有比心，仍用关键点几何判断 */
     var ext = [
       lm[8].y < lm[6].y - 0.012,
       lm[12].y < lm[10].y - 0.012,
@@ -2673,16 +2689,39 @@
       lm[20].y < lm[18].y - 0.012
     ];
     var pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.055;
-    var pose = (pinch && ext[1] && ext[2]) ? 'heart' : '';
+    if (!gName && pinch && ext[1] && ext[2]) gName = 'heart';
 
-    if (pose && pose === lastPose) poseHold++;
-    else { lastPose = pose; poseHold = pose ? 1 : 0; }
+    if (gName !== lastPose) { lastPose = gName; poseHold = gName ? 1 : 0; poseNeedRelease = false; }
+    else if (gName && !poseNeedRelease) poseHold++;
 
-    if (pose === 'heart' && poseHold >= 3 && ts > poseLock) {
-      poseLock = ts + 1800;
+    if (gName && !poseNeedRelease && poseHold >= 3 && ts > poseLock) {
       poseHold = 0;
-      burstFireworks(4);
-      toast('比心 ❤ 送你一场烟花');
+      poseNeedRelease = true;      /* 必须放手 / 换手势后才能再触发，避免一直比着就狂翻页 */
+
+      if (gName === 'Open_Palm') {
+        poseLock = ts + 500;
+        nextScene(1);
+        toast('✋ 张开手掌 → 下一页');
+        spawnBurst(canvas.width * 0.5, canvas.height * 0.5);
+      } else if (gName === 'Closed_Fist') {
+        poseLock = ts + 500;
+        nextScene(-1);
+        toast('✊ 握拳 → 上一页');
+      } else if (gName === 'Victory') {
+        poseLock = ts + 800;
+        if (sceneMode === 2) toggleGift();
+        else { burstFireworks(5); toast('✌️ 剪刀手 → 烟花'); }
+      } else if (gName === 'Thumb_Up') {
+        poseLock = ts + 800;
+        if (sceneMode === 2) toggleGift();
+        else { burstFireworks(4); toast('👍 竖大拇指 → 烟花'); }
+      } else if (gName === 'heart') {
+        poseLock = ts + 1200;
+        burstFireworks(4);
+        toast('比心 ❤ 送你一场烟花');
+      } else {
+        poseLock = ts + 300;
+      }
       return;
     }
 
@@ -2712,6 +2751,7 @@
       }
     }
     if (!dir) return;
+    poseHold = 0; poseNeedRelease = true;
 
     if (dir === 'left') { nextScene(1); toast('左划 → 下一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
     else if (dir === 'right') { nextScene(-1); toast('右划 → 上一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
