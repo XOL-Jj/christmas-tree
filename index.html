@@ -2550,14 +2550,14 @@
      过滤单帧跳变；挥完锁住反方向直到手回去并停稳（避免收手被当反向挥）；
      丢手 420ms 内保留轨迹（快速挥动会拖影）。 */
   var SW_OPP = { left: 'right', right: 'left', up: 'down', down: 'up' };
-  var SW_WINDOW = 400, SW_PALMS = 1.15, SW_MIN_DIST = 0.10, SW_MAX_DIST = 0.30;
-  var SW_AXIS = 1.6, SW_JUMP = 0.8, SW_REFRACT = 260, SW_LOCK_MS = 2400;
+  var SW_WINDOW = 420, SW_PALMS = 1.0, SW_MIN_DIST = 0.085, SW_MAX_DIST = 0.28;
+  var SW_AXIS = 1.45, SW_JUMP = 0.8, SW_REFRACT = 200, SW_LOCK_MS = 1800;
   var SW_STILL_FRAC = 0.2, SW_MIN_STILL = 0.025, SW_STILL_MS = 150, SW_LOST_MS = 420;
-  var sw = { samples: [], lastSeen: -1e9, settled: false, scale: 0, quietUntil: -1e9, lock: null };
+  var sw = { samples: [], lastSeen: -1e9, firstSeen: -1e9, scale: 0, quietUntil: -1e9, lock: null, progress: 0 };
 
   function swReset() {
-    sw.samples = []; sw.lastSeen = -1e9; sw.settled = false; sw.scale = 0;
-    sw.quietUntil = -1e9; sw.lock = null;
+    sw.samples = []; sw.lastSeen = -1e9; sw.firstSeen = -1e9; sw.scale = 0;
+    sw.quietUntil = -1e9; sw.lock = null; sw.progress = 0;
   }
   /* 切场景只忘掉"正在进行的这一次移动"，不放开反向锁和不应期 */
   function swClear() { sw.samples = sw.samples.slice(-1); }
@@ -2581,8 +2581,22 @@
 
   function swDetect(ts, dist) {
     var s = sw.samples;
-    if (s.length < 3) return null;
+    if (s.length < 2) return null;
     var p = s[s.length - 1];
+    /* 快速一挥可能只留下 2 个样本：位移达到 1.25 倍阈值也算 */
+    if (s.length === 2) {
+      var f0 = s[0], fdt = p.t - f0.t;
+      if (fdt >= 20 && fdt <= 200 && f0.t >= sw.quietUntil) {
+        var fdx = p.x - f0.x, fdy = p.y - f0.y;
+        var fax = fdx < 0 ? -fdx : fdx, fay = fdy < 0 ? -fdy : fdy;
+        var fdir = null;
+        if (fax >= dist * 1.25 && fax >= SW_AXIS * fay) fdir = fdx > 0 ? 'right' : 'left';
+        else if (fay >= dist * 1.25 && fay >= SW_AXIS * fax) fdir = fdy > 0 ? 'down' : 'up';
+        if (fdir && !(sw.lock && fdir === sw.lock.dir)) return { dir: fdir, from: f0 };
+      }
+      return null;
+    }
+    if (s.length < 3) return null;
     for (var i = 0; i < s.length - 2; i++) {
       var from = s[i];
       if (from.t < sw.quietUntil) continue;
@@ -2607,7 +2621,7 @@
   }
 
   function swPush(px, py, scale, ts) {
-    if (ts - sw.lastSeen > SW_LOST_MS) { sw.samples = []; sw.settled = false; sw.scale = 0; }
+    if (ts - sw.lastSeen > SW_LOST_MS) { sw.samples = []; sw.firstSeen = ts; sw.scale = 0; sw.progress = 0; }
     sw.lastSeen = ts;
 
     if (scale > 0) sw.scale = sw.scale === 0 ? scale : sw.scale + (scale - sw.scale) * 0.15;
@@ -2615,10 +2629,12 @@
     sw.samples.push({ x: px, y: py, t: ts });
     while (sw.samples.length > 1 && ts - sw.samples[0].t > SW_WINDOW) sw.samples.shift();
 
-    var dist = sw.scale > 0 ? Math.max(SW_MIN_DIST, Math.min(SW_MAX_DIST, SW_PALMS * sw.scale)) : 0.16;
+    var dist = sw.scale > 0 ? Math.max(SW_MIN_DIST, Math.min(SW_MAX_DIST, SW_PALMS * sw.scale)) : 0.14;
     var still = swStill(ts, Math.max(SW_MIN_STILL, dist * SW_STILL_FRAC));
+    sw.progress = 0;
 
-    if (!sw.settled) { sw.settled = still; return null; }
+    /* 手刚进入画面（或刚丢手回来）的 120ms 内不判定，避免入画那一下误触 */
+    if (ts - sw.firstSeen < 120) return null;
 
     if (sw.lock) {
       if (ts > sw.lock.until) sw.lock = null;
@@ -2634,11 +2650,16 @@
     if (ts < sw.quietUntil) return null;
 
     var hit = swDetect(ts, dist);
-    if (!hit) return null;
+    if (!hit) {
+      var pg0 = sw.samples[0];
+      if (pg0) sw.progress = Math.min(1, Math.hypot(px - pg0.x, py - pg0.y) / dist);
+      return null;
+    }
 
     sw.lock = { dir: SW_OPP[hit.dir], ox: hit.from.x, oy: hit.from.y, ex: px, ey: py, until: ts + SW_LOCK_MS };
     sw.quietUntil = ts + SW_REFRACT;
     sw.samples = [];
+    sw.progress = 0;
     return hit.dir;
   }
 
@@ -2681,12 +2702,16 @@
     }
 
     var dir = swPush(px, py, hs, ts);
-    if (!dir) return;
-
     if (camDot) {
-      camDot.classList.add('hit');
-      setTimeout(function () { camDot.classList.remove('hit'); }, 200);
+      if (dir) {
+        camDot.style.transform = '';
+        camDot.classList.add('hit');
+        setTimeout(function () { camDot.classList.remove('hit'); }, 200);
+      } else {
+        camDot.style.transform = 'scale(' + (1 + (sw.progress || 0) * 0.9).toFixed(2) + ')';
+      }
     }
+    if (!dir) return;
 
     if (dir === 'left') { nextScene(1); toast('左划 → 下一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
     else if (dir === 'right') { nextScene(-1); toast('右划 → 上一页'); spawnBurst(canvas.width * 0.5, canvas.height * 0.5); }
