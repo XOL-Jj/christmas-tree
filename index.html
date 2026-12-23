@@ -110,6 +110,7 @@
   body.entered .blessing { opacity: 1; transform: translate(-50%, 0); }
   @media (max-aspect-ratio: 1/1) {
     .blessing { bottom: 16vh; font-size: clamp(14px, 4vw, 20px); letter-spacing: .1em; max-width: 90vw; }
+    body.cam-on .blessing { bottom: calc(16vh + 126px); }
   }
 
   @keyframes greet {
@@ -2485,6 +2486,7 @@
       camVideo.srcObject = camStream;
       await camVideo.play();
       camWrap.classList.add('on');
+      document.body.classList.add('cam-on');
 
       if (!handLandmarker) {
         handLandmarker = await loadLandmarker();
@@ -2517,6 +2519,7 @@
     }
     camVideo.srcObject = null;
     camWrap.classList.remove('on');
+    document.body.classList.remove('cam-on');
     camBtn.classList.remove('on', 'busy');
     camBtn.setAttribute('aria-pressed', 'false');
     if (camDot) camDot.style.opacity = '0';
